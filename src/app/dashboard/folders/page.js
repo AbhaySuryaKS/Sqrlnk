@@ -5,7 +5,16 @@ import { FolderOpen, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { useToast } from "@/components/ui/toast";
 import { formatNumber } from "@/lib/validators";
 
 const PRESET_COLORS = [
@@ -18,12 +27,14 @@ const PRESET_COLORS = [
 ];
 
 export default function FoldersPage() {
+  const toast = useToast();
   const [folders, setFolders] = useState([]);
   const [name, setName] = useState("");
   const [color, setColor] = useState("#18181b");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const [folderToDelete, setFolderToDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -31,9 +42,9 @@ export default function FoldersPage() {
       const res = await fetch("/api/folders");
       const json = await res.json();
       if (res.ok) setFolders(json.folders || []);
-      else setError(json.error || "Could not load folders.");
+      else toast.error(json.error || "Could not load folders.");
     } catch {
-      setError("Network error.");
+      toast.error("Network error while loading folders.");
     } finally {
       setLoading(false);
     }
@@ -46,10 +57,10 @@ export default function FoldersPage() {
       .then(({ ok, json }) => {
         if (!active) return;
         if (ok) setFolders(json.folders || []);
-        else setError(json.error || "Could not load folders.");
+        else toast.error(json.error || "Could not load folders.");
       })
       .catch(() => {
-        if (active) setError("Network error.");
+        if (active) toast.error("Network error while loading folders.");
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -57,11 +68,10 @@ export default function FoldersPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [toast]);
 
   const handleCreate = async (e) => {
     e.preventDefault();
-    setError("");
     setSaving(true);
     try {
       const res = await fetch("/api/folders", {
@@ -71,22 +81,39 @@ export default function FoldersPage() {
       });
       const json = await res.json();
       if (!res.ok) {
-        setError(json.error || "Could not create folder.");
+        toast.error(json.error || "Could not create folder.");
         return;
       }
+      toast.success(`Folder "${name.trim()}" created.`);
       setName("");
       load();
+    } catch {
+      toast.error("Network error while creating folder.");
     } finally {
       setSaving(false);
     }
   };
 
-  const handleDelete = async (folder) => {
-    if (!window.confirm(`Delete folder "${folder.name}"? Links inside will become unfiled.`)) {
-      return;
+  const confirmDelete = async () => {
+    if (!folderToDelete) return;
+    setDeleting(true);
+    try {
+      const res = await fetch(`/api/folders?id=${folderToDelete.id}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        toast.error(json.error || "Could not delete folder.");
+        return;
+      }
+      toast.success(`Deleted folder "${folderToDelete.name}".`);
+      setFolderToDelete(null);
+      load();
+    } catch {
+      toast.error("Network error while deleting folder.");
+    } finally {
+      setDeleting(false);
     }
-    const res = await fetch(`/api/folders?id=${folder.id}`, { method: "DELETE" });
-    if (res.ok) load();
   };
 
   return (
@@ -97,12 +124,6 @@ export default function FoldersPage() {
           Organize links into color-coded folders with real counts.
         </p>
       </div>
-
-      {error && (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
 
       <form
         onSubmit={handleCreate}
@@ -127,18 +148,19 @@ export default function FoldersPage() {
                 key={hex}
                 type="button"
                 onClick={() => setColor(hex)}
-                className={`size-8 border ${
+                className={`size-8 rounded-lg border transition-transform hover:scale-105 ${
                   color === hex ? "border-foreground ring-2 ring-ring" : "border-border"
                 }`}
                 style={{ backgroundColor: hex }}
-                aria-label={`Select color ${hex}`}
+                aria-label="Select folder color"
               />
             ))}
             <input
               type="color"
               value={color}
               onChange={(e) => setColor(e.target.value)}
-              className="h-8 w-8 cursor-pointer border border-border bg-transparent p-0.5"
+              aria-label="Custom folder color"
+              className="h-8 w-8 cursor-pointer rounded-lg border border-border bg-transparent p-0.5"
             />
           </div>
         </div>
@@ -150,9 +172,25 @@ export default function FoldersPage() {
       </form>
 
       {loading ? (
-        <div className="text-xs text-muted-foreground">Loading folders...</div>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {Array.from({ length: 3 }).map((_, idx) => (
+            <div
+              key={idx}
+              className="flex flex-col justify-between rounded-xl border border-border bg-card p-5 shadow-xs"
+            >
+              <div className="flex items-center gap-3">
+                <Skeleton className="size-9 rounded-lg" />
+                <Skeleton className="h-5 w-32" />
+              </div>
+              <div className="mt-5 flex items-center justify-between border-t border-border pt-3">
+                <Skeleton className="h-3.5 w-14" />
+                <Skeleton className="h-3.5 w-16" />
+              </div>
+            </div>
+          ))}
+        </div>
       ) : folders.length === 0 ? (
-        <div className="border border-dashed border-border p-10 text-center text-xs text-muted-foreground">
+        <div className="rounded-xl border border-dashed border-border bg-card/50 p-10 text-center text-xs text-muted-foreground">
           No folders created yet.
         </div>
       ) : (
@@ -162,26 +200,23 @@ export default function FoldersPage() {
               key={folder.id}
               className="flex flex-col justify-between rounded-xl border border-border bg-card p-5 shadow-xs transition-all hover:border-primary/35"
             >
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-3">
                   <span
-                    className="flex size-9 items-center justify-center rounded-lg text-white shadow-xs"
+                    className="flex size-9 shrink-0 items-center justify-center rounded-lg text-white shadow-xs"
                     style={{ backgroundColor: folder.color || "#18181b" }}
                   >
                     <FolderOpen className="size-4" />
                   </span>
-                  <div>
-                    <h2 className="font-semibold text-foreground">{folder.name}</h2>
-                    <p className="font-mono text-[11px] text-muted-foreground">
-                      {folder.color}
-                    </p>
-                  </div>
+                  <h2 className="truncate font-semibold text-foreground">
+                    {folder.name}
+                  </h2>
                 </div>
                 <Button
                   variant="ghost"
                   size="icon-xs"
-                  onClick={() => handleDelete(folder)}
-                  aria-label="Delete folder"
+                  onClick={() => setFolderToDelete(folder)}
+                  aria-label={`Delete folder ${folder.name}`}
                 >
                   <Trash2 className="size-3.5 text-destructive" />
                 </Button>
@@ -195,6 +230,44 @@ export default function FoldersPage() {
           ))}
         </div>
       )}
+
+      <Dialog
+        open={Boolean(folderToDelete)}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setFolderToDelete(null);
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Delete folder</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to delete{" "}
+              <span className="font-semibold text-foreground">
+                {folderToDelete?.name}
+              </span>
+              ? Links inside will become unfiled.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setFolderToDelete(null)}
+              disabled={deleting}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={confirmDelete}
+              disabled={deleting}
+            >
+              {deleting ? "Deleting..." : "Delete folder"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

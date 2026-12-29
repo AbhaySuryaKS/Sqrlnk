@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { isDatabaseConfigured, queryOne } from "@/db";
 import { resolveRequestUser } from "@/lib/auth/server";
 import { validateSafeHttpUrl } from "@/lib/validators";
+import { revalidateLinkTags } from "@/lib/cached-data";
 
 export async function POST(request, { params }) {
   if (!isDatabaseConfigured()) {
@@ -59,6 +60,7 @@ export async function POST(request, { params }) {
       [statusCode, id, resolved.user.id]
     );
 
+    revalidateLinkTags(null, null, resolved.user.id);
     return NextResponse.json({ health: updated });
   } catch (err) {
     console.error("Health check error:", err);

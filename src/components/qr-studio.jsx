@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
-import { Download, Image as ImageIcon, Lock } from "lucide-react";
+import { Bookmark, Download, Image as ImageIcon, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/select";
+import { useToast } from "@/components/ui/toast";
 
 export function QrCodeDisplay({
   value,
@@ -147,20 +148,28 @@ export function QrCodeDisplay({
   );
 }
 
-export function QrStudio({ initialUrl = "", isAuthenticated = false }) {
-  const [url, setUrl] = useState(initialUrl || "");
-  const [fgColor, setFgColor] = useState("#000000");
-  const [bgColor, setBgColor] = useState("#ffffff");
-  const [ecc, setEcc] = useState("M");
-  const [size, setSize] = useState(240);
-  const [frameText, setFrameText] = useState("");
-  const [logoUrl, setLogoUrl] = useState("");
+export function QrStudio({
+  initialUrl = "",
+  initialConfig = null,
+  isAuthenticated = false,
+  onSave,
+  saving = false,
+}) {
+  const toast = useToast();
+  const [title, setTitle] = useState(initialConfig?.title || "");
+  const [url, setUrl] = useState(initialConfig?.url || initialUrl || "");
+  const [fgColor, setFgColor] = useState(initialConfig?.fgColor || "#000000");
+  const [bgColor, setBgColor] = useState(initialConfig?.bgColor || "#ffffff");
+  const [ecc, setEcc] = useState(initialConfig?.ecc || "M");
+  const [size, setSize] = useState(initialConfig?.size || 240);
+  const [frameText, setFrameText] = useState(initialConfig?.frameText || "");
+  const [logoUrl, setLogoUrl] = useState(initialConfig?.logoUrl || "");
 
   const handleLogoUpload = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 300 * 1024) {
-      alert("Please choose an image smaller than 300 KB.");
+      toast.error("Please choose an image smaller than 300 KB.");
       return;
     }
     const reader = new FileReader();
@@ -168,6 +177,32 @@ export function QrStudio({ initialUrl = "", isAuthenticated = false }) {
       if (typeof reader.result === "string") setLogoUrl(reader.result);
     };
     reader.readAsDataURL(file);
+  };
+
+  const handleSaveClick = async (e) => {
+    e.preventDefault();
+    if (!onSave) return;
+    if (!url.trim()) {
+      toast.error("Enter a destination URL or text first.");
+      return;
+    }
+    if (!title.trim()) {
+      toast.error("Enter a name to save this QR code.");
+      return;
+    }
+    const saved = await onSave({
+      title: title.trim(),
+      target_url: url.trim(),
+      fg_color: fgColor,
+      bg_color: bgColor,
+      ecc,
+      size,
+      frame_text: frameText.trim(),
+      logo_url: logoUrl,
+    });
+    if (saved) {
+      setTitle("");
+    }
   };
 
   return (
@@ -318,27 +353,53 @@ export function QrStudio({ initialUrl = "", isAuthenticated = false }) {
         </div>
       </div>
 
-      <div className="flex flex-col items-center justify-center rounded-2xl border border-border bg-card p-6 shadow-xs lg:col-span-2">
-        {url.trim() ? (
-          <QrCodeDisplay
-            value={url.trim()}
-            size={Math.min(size, 280)}
-            fgColor={isAuthenticated ? fgColor : "#000000"}
-            bgColor={isAuthenticated ? bgColor : "#ffffff"}
-            errorCorrectionLevel={ecc}
-            logoUrl={isAuthenticated ? logoUrl : ""}
-            frameText={isAuthenticated ? frameText : ""}
-            filename="sqrlnk-qr"
-          />
-        ) : (
-          <div className="flex h-60 w-full flex-col items-center justify-center border border-dashed border-border p-6 text-center">
-            <p className="text-sm font-medium text-foreground">
-              Enter a URL to generate QR
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Your QR code will render live right here.
-            </p>
-          </div>
+      <div className="flex flex-col items-center justify-between gap-5 rounded-2xl border border-border bg-card p-6 shadow-xs lg:col-span-2">
+        <div className="flex w-full flex-1 flex-col items-center justify-center">
+          {url.trim() ? (
+            <QrCodeDisplay
+              value={url.trim()}
+              size={Math.min(size, 280)}
+              fgColor={isAuthenticated ? fgColor : "#000000"}
+              bgColor={isAuthenticated ? bgColor : "#ffffff"}
+              errorCorrectionLevel={ecc}
+              logoUrl={isAuthenticated ? logoUrl : ""}
+              frameText={isAuthenticated ? frameText : ""}
+              filename="sqrlnk-qr"
+            />
+          ) : (
+            <div className="flex h-60 w-full flex-col items-center justify-center rounded-xl border border-dashed border-border p-6 text-center">
+              <p className="text-sm font-medium text-foreground">
+                Enter a URL to generate QR
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Your QR code will render live right here.
+              </p>
+            </div>
+          )}
+        </div>
+
+        {isAuthenticated && onSave && (
+          <form
+            onSubmit={handleSaveClick}
+            className="w-full space-y-2.5 border-t border-border pt-4"
+          >
+            <Label htmlFor="qr-save-title" className="text-xs font-medium">
+              Save QR to workspace
+            </Label>
+            <div className="flex gap-2">
+              <Input
+                id="qr-save-title"
+                placeholder="QR name (e.g. Event Flyer)"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                maxLength={120}
+              />
+              <Button type="submit" size="sm" disabled={saving || !url.trim()} className="shrink-0">
+                <Bookmark className="size-3.5" />
+                {saving ? "Saving..." : "Save"}
+              </Button>
+            </div>
+          </form>
         )}
       </div>
     </div>

@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS users (
   provider VARCHAR(50) NOT NULL DEFAULT 'email',
   provider_id VARCHAR(255) NOT NULL,
   plan TEXT NOT NULL DEFAULT 'free',
+  fallback_url TEXT,
   billing_customer_id TEXT,
   subscription_status TEXT DEFAULT 'inactive',
   plan_expires_at TIMESTAMPTZ,
@@ -50,6 +51,65 @@ CREATE TABLE IF NOT EXISTS bio_pages (
   links JSONB DEFAULT '[]'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Saved QR Codes
+CREATE TABLE IF NOT EXISTS saved_qrs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title VARCHAR(120) NOT NULL,
+  target_url TEXT NOT NULL,
+  fg_color VARCHAR(16) NOT NULL DEFAULT '#000000',
+  bg_color VARCHAR(16) NOT NULL DEFAULT '#ffffff',
+  ecc VARCHAR(2) NOT NULL DEFAULT 'M',
+  size INTEGER NOT NULL DEFAULT 240,
+  frame_text VARCHAR(40),
+  logo_url TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Public Text & File Shares
+CREATE TABLE IF NOT EXISTS public_shares (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+  slug VARCHAR(32) UNIQUE NOT NULL,
+  type VARCHAR(16) NOT NULL,
+  title VARCHAR(160),
+  text_content TEXT,
+  content_mode VARCHAR(16) NOT NULL DEFAULT 'plain',
+  code_language VARCHAR(32),
+  is_read_only BOOLEAN NOT NULL DEFAULT TRUE,
+  password_hash VARCHAR(255),
+  burn_after_reading BOOLEAN NOT NULL DEFAULT FALSE,
+  is_encrypted BOOLEAN NOT NULL DEFAULT FALSE,
+  total_size_bytes INTEGER NOT NULL DEFAULT 0,
+  file_count INTEGER NOT NULL DEFAULT 0,
+  view_count INTEGER NOT NULL DEFAULT 0,
+  expires_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public_share_files (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  share_id UUID NOT NULL REFERENCES public_shares(id) ON DELETE CASCADE,
+  filename VARCHAR(255) NOT NULL,
+  mime_type VARCHAR(128) NOT NULL DEFAULT 'application/octet-stream',
+  size_bytes INTEGER NOT NULL,
+  content BYTEA NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public_share_views (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  share_id UUID NOT NULL REFERENCES public_shares(id) ON DELETE CASCADE,
+  viewed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  ip_hash VARCHAR(64),
+  referrer TEXT,
+  device_type VARCHAR(50),
+  os VARCHAR(50),
+  browser VARCHAR(50),
+  country VARCHAR(2)
 );
 
 -- Links

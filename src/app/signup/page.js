@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ArrowRight, CheckCircle2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import { authClient } from "@/lib/auth/client";
 import { AuthShell, GoogleIcon } from "@/components/auth-shell";
+import { EmailVerificationOtp } from "@/components/email-verification-otp";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,6 +15,7 @@ import { Separator } from "@/components/ui/separator";
 
 export default function SignupPage() {
   const router = useRouter();
+  const [step, setStep] = useState("form"); // "form" | "verify"
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -21,6 +23,21 @@ export default function SignupPage() {
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/me")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (active && data?.user) {
+          router.replace("/dashboard");
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [router]);
 
   const handleSignup = async (e) => {
     e.preventDefault();
@@ -49,9 +66,7 @@ export default function SignupPage() {
         router.push("/dashboard");
         router.refresh();
       } else {
-        setSuccess(
-          "Account created! Check your email inbox to verify your address, then sign in."
-        );
+        setStep("verify");
       }
     } catch (err) {
       setError(err?.message || "Unable to create account. Please try again.");
@@ -77,6 +92,49 @@ export default function SignupPage() {
       setGoogleLoading(false);
     }
   };
+
+  if (step === "verify") {
+    return (
+      <AuthShell
+        title="Verify your email"
+        subtitle={
+          <>
+            Enter the 6-digit code sent to{" "}
+            <span className="font-medium text-foreground">{email.trim()}</span>.
+          </>
+        }
+        footer={
+          <>
+            Already verified?{" "}
+            <Link
+              href="/login"
+              className="font-semibold text-foreground underline underline-offset-4"
+            >
+              Sign in
+            </Link>
+          </>
+        }
+      >
+        <EmailVerificationOtp
+          email={email}
+          password={password}
+          onBack={() => {
+            setError("");
+            setSuccess("");
+            setStep("form");
+          }}
+          onVerified={({ hasSession }) => {
+            if (hasSession) {
+              router.push("/dashboard");
+              router.refresh();
+            } else {
+              router.push("/login?verified=1");
+            }
+          }}
+        />
+      </AuthShell>
+    );
+  }
 
   return (
     <AuthShell
@@ -171,7 +229,6 @@ export default function SignupPage() {
 
           <Button type="submit" className="w-full" disabled={loading || googleLoading}>
             {loading ? "Creating account..." : "Create account"}
-            {!loading && <ArrowRight className="size-4" />}
           </Button>
         </form>
       </div>

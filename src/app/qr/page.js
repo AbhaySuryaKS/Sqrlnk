@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { QrStudio } from "@/components/qr-studio";
 import { Footer } from "@/components/footer";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
 export default function QrPage() {
@@ -24,8 +23,7 @@ export default function QrPage() {
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-12 sm:px-6">
         <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div className="space-y-2">
-            <Badge variant="outline">QR Studio</Badge>
-            <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
+            <h1 className="text-3xl font-bold sm:text-4xl">
               Dynamic QR Code Generator
             </h1>
             <p className="max-w-xl text-sm text-muted-foreground">

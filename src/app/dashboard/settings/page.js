@@ -3,28 +3,49 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useTheme } from "next-themes";
-import { ExternalLink, Globe, Plus, Trash2 } from "lucide-react";
+import {
+  Check,
+  ExternalLink,
+  Globe,
+  Link2,
+  Pencil,
+  Plus,
+  Trash2,
+  X,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useToast } from "@/components/ui/toast";
 
 export default function SettingsPage() {
   const { theme, setTheme } = useTheme();
+  const toast = useToast();
+  const [loading, setLoading] = useState(true);
   const [user, setUser] = useState(null);
   const [domains, setDomains] = useState([]);
   const [newDomain, setNewDomain] = useState("");
-  const [domainErr, setDomainErr] = useState("");
 
+  // Account profile (Handle & Display Name)
   const [bioHandle, setBioHandle] = useState("");
   const [bioName, setBioName] = useState("");
+  const [fallbackUrl, setFallbackUrl] = useState("");
+  const [profileSaving, setProfileSaving] = useState(false);
+
+  // Bio page content & links
   const [bioText, setBioText] = useState("");
   const [bioLinks, setBioLinks] = useState([]);
-  const [bioMsg, setBioMsg] = useState("");
-  const [bioErr, setBioErr] = useState("");
   const [savingBio, setSavingBio] = useState(false);
+
+  // Add / Edit bio link state
+  const [newLinkName, setNewLinkName] = useState("");
+  const [newLinkUrl, setNewLinkUrl] = useState("");
+  const [editingIndex, setEditingIndex] = useState(null);
+  const [editLinkName, setEditLinkName] = useState("");
+  const [editLinkUrl, setEditLinkUrl] = useState("");
 
   const loadAll = async () => {
     const [meRes, domRes, bioRes] = await Promise.all([
@@ -35,6 +56,7 @@ export default function SettingsPage() {
     if (meRes.ok) {
       const m = await meRes.json();
       setUser(m.user || null);
+      setFallbackUrl(m.user?.fallback_url || "");
     }
     if (domRes.ok) {
       const d = await domRes.json();
@@ -63,6 +85,7 @@ export default function SettingsPage() {
         if (meRes.ok) {
           const m = await meRes.json();
           setUser(m.user || null);
+          setFallbackUrl(m.user?.fallback_url || "");
         }
         if (domRes.ok) {
           const d = await domRes.json();
@@ -78,15 +101,48 @@ export default function SettingsPage() {
           }
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoading(false);
+      });
     return () => {
       active = false;
     };
   }, []);
 
+  const saveAccountProfile = async (e) => {
+    e.preventDefault();
+    setProfileSaving(true);
+    try {
+      const res = await fetch("/api/me", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          handle: bioHandle.replace(/^@+/, "").trim(),
+          display_name: bioName.trim(),
+          fallback_url: fallbackUrl.trim(),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        toast.error(json.error || "Could not update profile.");
+        return;
+      }
+      if (json.user) setUser(json.user);
+      if (json.bio) {
+        setBioHandle(json.bio.handle || "");
+        setBioName(json.bio.display_name || "");
+      }
+      toast.success("Handle and display name updated.");
+    } catch {
+      toast.error("Network error while updating profile.");
+    } finally {
+      setProfileSaving(false);
+    }
+  };
+
   const addDomain = async (e) => {
     e.preventDefault();
-    setDomainErr("");
     const res = await fetch("/api/domains", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -94,57 +150,107 @@ export default function SettingsPage() {
     });
     const json = await res.json();
     if (!res.ok) {
-      setDomainErr(json.error || "Could not add domain.");
+      toast.error(json.error || "Could not add domain.");
       return;
     }
+    toast.success(`Added domain ${newDomain.trim()}.`);
     setNewDomain("");
     loadAll();
   };
 
   const deleteDomain = async (id) => {
     const res = await fetch(`/api/domains?id=${id}`, { method: "DELETE" });
-    if (res.ok) loadAll();
+    if (res.ok) {
+      toast.success("Domain removed.");
+      loadAll();
+    } else {
+      toast.error("Could not remove domain.");
+    }
   };
 
-  const saveBio = async (e) => {
-    e.preventDefault();
-    setBioErr("");
-    setBioMsg("");
+  const persistBio = async (nextBioText, nextLinks, successMessage) => {
     setSavingBio(true);
     try {
       const res = await fetch("/api/bio", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          handle: bioHandle,
-          display_name: bioName,
-          bio: bioText,
-          links: bioLinks,
+          bio: nextBioText,
+          links: nextLinks,
         }),
       });
       const json = await res.json();
       if (!res.ok) {
-        setBioErr(json.error || "Could not save bio page.");
-        return;
+        toast.error(json.error || "Could not save bio page.");
+        return false;
       }
-      setBioMsg("Bio page saved.");
+      if (json.bio) {
+        setBioText(json.bio.bio || "");
+        setBioLinks(Array.isArray(json.bio.links) ? json.bio.links : []);
+      }
+      if (successMessage) toast.success(successMessage);
+      return true;
+    } catch {
+      toast.error("Network error while saving bio page.");
+      return false;
     } finally {
       setSavingBio(false);
     }
   };
 
-  const addBioLink = () => {
-    setBioLinks((prev) => [...prev, { label: "", url: "" }]);
+  const handleSaveBioText = async (e) => {
+    e.preventDefault();
+    await persistBio(bioText, bioLinks, "Bio description saved.");
   };
 
-  const updateBioLink = (idx, key, val) => {
-    setBioLinks((prev) =>
-      prev.map((item, i) => (i === idx ? { ...item, [key]: val } : item))
+  const handleAddLink = async (e) => {
+    e.preventDefault();
+    const label = newLinkName.trim();
+    const url = newLinkUrl.trim();
+    if (!label || !url) {
+      toast.error("Please enter both a link name and URL.");
+      return;
+    }
+    const nextLinks = [...bioLinks, { label, url }];
+    const ok = await persistBio(bioText, nextLinks, "Link added to your Bio page.");
+    if (ok) {
+      setNewLinkName("");
+      setNewLinkUrl("");
+    }
+  };
+
+  const startEditLink = (idx) => {
+    setEditingIndex(idx);
+    setEditLinkName(bioLinks[idx]?.label || "");
+    setEditLinkUrl(bioLinks[idx]?.url || "");
+  };
+
+  const cancelEditLink = () => {
+    setEditingIndex(null);
+    setEditLinkName("");
+    setEditLinkUrl("");
+  };
+
+  const handleSaveEditedLink = async (idx) => {
+    const label = editLinkName.trim();
+    const url = editLinkUrl.trim();
+    if (!label || !url) {
+      toast.error("Both link name and URL are required.");
+      return;
+    }
+    const nextLinks = bioLinks.map((item, i) =>
+      i === idx ? { label, url } : item
     );
+    const ok = await persistBio(bioText, nextLinks, "Link updated.");
+    if (ok) {
+      cancelEditLink();
+    }
   };
 
-  const removeBioLink = (idx) => {
-    setBioLinks((prev) => prev.filter((_, i) => i !== idx));
+  const handleDeleteLink = async (idx) => {
+    const nextLinks = bioLinks.filter((_, i) => i !== idx);
+    if (editingIndex === idx) cancelEditLink();
+    await persistBio(bioText, nextLinks, "Link removed.");
   };
 
   return (
@@ -152,43 +258,119 @@ export default function SettingsPage() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Settings</h1>
         <p className="text-sm text-muted-foreground">
-          Manage your account, appearance, custom domains, and Bio Link page.
+          Manage your account profile, appearance, custom domains, and Bio Link page.
         </p>
       </div>
 
-      {/* Account */}
-      <section className="space-y-4 rounded-xl border border-border bg-card p-6 shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-semibold">Account</h2>
-            <p className="text-xs text-muted-foreground">
-              Your profile and current plan
-            </p>
+      {loading ? (
+        <div className="space-y-6">
+          <div className="space-y-4 rounded-xl border border-border bg-card p-6 shadow-xs">
+            <Skeleton className="h-5 w-32" />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 w-full" />
+            </div>
+            <Skeleton className="h-9 w-28" />
           </div>
-          <Badge variant="outline">{user?.plan || "free"} plan</Badge>
+          <div className="space-y-3 rounded-xl border border-border bg-card p-6 shadow-xs">
+            <Skeleton className="h-5 w-28" />
+            <div className="flex gap-2">
+              <Skeleton className="h-8 w-20" />
+              <Skeleton className="h-8 w-20" />
+              <Skeleton className="h-8 w-20" />
+            </div>
+          </div>
+          <div className="space-y-4 rounded-xl border border-border bg-card p-6 shadow-xs">
+            <Skeleton className="h-5 w-44" />
+            <Skeleton className="h-10 w-full" />
+          </div>
+          <div className="space-y-4 rounded-xl border border-border bg-card p-6 shadow-xs">
+            <Skeleton className="h-5 w-36" />
+            <Skeleton className="h-20 w-full" />
+            <Skeleton className="h-14 w-full" />
+          </div>
+        </div>
+      ) : (
+        <>
+
+      {/* Account */}
+      <section className="space-y-5 rounded-xl border border-border bg-card p-6 shadow-xs">
+        <div>
+          <h2 className="text-base font-semibold">Account</h2>
+          <p className="text-xs text-muted-foreground">
+            Your profile, @handle, and display name
+          </p>
         </div>
 
-        <div className="grid gap-4 text-sm sm:grid-cols-2">
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-              Name
-            </p>
-            <p className="mt-1 font-medium">{user?.name || "—"}</p>
+        <form onSubmit={saveAccountProfile} className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="account-handle">Handle</Label>
+              <div className="relative">
+                <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 font-mono text-sm text-muted-foreground">
+                  @
+                </span>
+                <Input
+                  id="account-handle"
+                  placeholder="your-handle"
+                  value={bioHandle.replace(/^@+/, "")}
+                  onChange={(e) =>
+                    setBioHandle(e.target.value.replace(/^@+/, ""))
+                  }
+                  className="pl-7 font-mono"
+                  required
+                />
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                Used for your public Bio Link URL (/bio/
+                {bioHandle.replace(/^@+/, "") || "handle"}).
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="account-display-name">Display Name</Label>
+              <Input
+                id="account-display-name"
+                placeholder="Your Name"
+                value={bioName}
+                onChange={(e) => setBioName(e.target.value)}
+                required
+              />
+            </div>
           </div>
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-              Email
+
+          <div className="space-y-1.5">
+            <Label htmlFor="account-fallback-url">
+              Custom 404 / Fallback URL (optional)
+            </Label>
+            <Input
+              id="account-fallback-url"
+              type="url"
+              placeholder="https://yoursite.com/404"
+              value={fallbackUrl}
+              onChange={(e) => setFallbackUrl(e.target.value)}
+            />
+            <p className="text-[11px] text-muted-foreground">
+              Visitors hitting your expired, paused, or limit-reached links will be redirected here instead of a generic error page.
             </p>
-            <p className="mt-1 font-mono text-xs">{user?.email || "—"}</p>
           </div>
-        </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className="text-xs text-muted-foreground">
+              Email:{" "}
+              <span className="font-mono text-foreground">
+                {user?.email || "—"}
+              </span>
+            </div>
+            <Button type="submit" size="sm" disabled={profileSaving}>
+              {profileSaving ? "Saving..." : "Save Profile"}
+            </Button>
+          </div>
+        </form>
 
         <div className="flex flex-wrap gap-2 border-t border-border pt-4">
           <Button variant="outline" size="sm" render={<Link href="/forgot-password" />}>
             Change / Reset Password
-          </Button>
-          <Button variant="outline" size="sm" render={<Link href="/pricing" />}>
-            View Plans
           </Button>
         </div>
       </section>
@@ -226,12 +408,6 @@ export default function SettingsPage() {
           </p>
         </div>
 
-        {domainErr && (
-          <Alert variant="destructive">
-            <AlertDescription>{domainErr}</AlertDescription>
-          </Alert>
-        )}
-
         <form onSubmit={addDomain} className="flex flex-col gap-2 sm:flex-row">
           <Input
             placeholder="go.yourbrand.com"
@@ -252,7 +428,7 @@ export default function SettingsPage() {
             {domains.map((d) => (
               <div
                 key={d.id}
-                className="flex flex-col justify-between gap-2 border border-border bg-muted/20 p-3 sm:flex-row sm:items-center"
+                className="flex flex-col justify-between gap-2 rounded-lg border border-border bg-muted/20 p-3 sm:flex-row sm:items-center"
               >
                 <div className="min-w-0 space-y-1">
                   <div className="flex items-center gap-2">
@@ -280,12 +456,16 @@ export default function SettingsPage() {
       </section>
 
       {/* Bio Link Page */}
-      <section className="space-y-4 rounded-xl border border-border bg-card p-6 shadow-xs">
+      <section className="space-y-5 rounded-xl border border-border bg-card p-6 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-semibold">Bio Link Page</h2>
             <p className="text-xs text-muted-foreground">
-              Publish a clean link-in-bio page at <code className="font-mono">/bio/your-handle</code>.
+              Manage your bio description and links for{" "}
+              <span className="font-mono font-medium text-foreground">
+                @{bioHandle || "handle"}
+              </span>
+              {bioName ? ` (${bioName})` : ""}. Edit your handle and display name in Account above.
             </p>
           </div>
           {bioHandle && (
@@ -300,89 +480,157 @@ export default function SettingsPage() {
           )}
         </div>
 
-        {bioErr && (
-          <Alert variant="destructive">
-            <AlertDescription>{bioErr}</AlertDescription>
-          </Alert>
-        )}
-        {bioMsg && (
-          <Alert variant="success">
-            <AlertDescription>{bioMsg}</AlertDescription>
-          </Alert>
-        )}
-
-        <form onSubmit={saveBio} className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="bio-handle">Handle</Label>
-              <Input
-                id="bio-handle"
-                placeholder="your-name"
-                value={bioHandle}
-                onChange={(e) => setBioHandle(e.target.value)}
-                className="font-mono"
-                required
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="bio-name">Display Name</Label>
-              <Input
-                id="bio-name"
-                placeholder="Your Name"
-                value={bioName}
-                onChange={(e) => setBioName(e.target.value)}
-              />
-            </div>
-          </div>
-
+        {/* Bio Text */}
+        <form onSubmit={handleSaveBioText} className="space-y-3">
           <div className="space-y-1.5">
             <Label htmlFor="bio-text">Short Bio</Label>
             <Textarea
               id="bio-text"
               rows={2}
+              placeholder="Tell visitors a little about yourself..."
               value={bioText}
               onChange={(e) => setBioText(e.target.value)}
             />
           </div>
-
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <Label>Profile Buttons</Label>
-              <Button type="button" variant="outline" size="xs" onClick={addBioLink}>
-                <Plus className="size-3" />
-                Add Link
-              </Button>
-            </div>
-            {bioLinks.map((item, idx) => (
-              <div key={idx} className="flex flex-col gap-2 sm:flex-row">
-                <Input
-                  placeholder="Label"
-                  value={item.label}
-                  onChange={(e) => updateBioLink(idx, "label", e.target.value)}
-                />
-                <Input
-                  type="url"
-                  placeholder="https://..."
-                  value={item.url}
-                  onChange={(e) => updateBioLink(idx, "url", e.target.value)}
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={() => removeBioLink(idx)}
-                >
-                  <Trash2 className="size-3.5 text-destructive" />
-                </Button>
-              </div>
-            ))}
-          </div>
-
-          <Button type="submit" disabled={savingBio}>
-            {savingBio ? "Saving..." : "Save Bio Page"}
+          <Button type="submit" size="sm" variant="outline" disabled={savingBio}>
+            {savingBio ? "Saving..." : "Save Bio"}
           </Button>
         </form>
+
+        {/* Add New Bio Link */}
+        <div className="space-y-3 border-t border-border pt-5">
+          <div>
+            <Label className="text-sm font-semibold">Bio Links</Label>
+            <p className="text-xs text-muted-foreground">
+              Add, edit, or remove the links shown on your Bio page.
+            </p>
+          </div>
+
+          <form
+            onSubmit={handleAddLink}
+            className="flex flex-col gap-2 rounded-xl border border-border/80 bg-muted/20 p-3 sm:flex-row sm:items-center"
+          >
+            <Input
+              placeholder="Link name (e.g. Portfolio)"
+              value={newLinkName}
+              onChange={(e) => setNewLinkName(e.target.value)}
+              className="sm:w-48"
+              required
+            />
+            <Input
+              type="url"
+              placeholder="https://example.com"
+              value={newLinkUrl}
+              onChange={(e) => setNewLinkUrl(e.target.value)}
+              className="flex-1"
+              required
+            />
+            <Button type="submit" size="sm" disabled={savingBio} className="shrink-0">
+              <Plus className="size-3.5" />
+              Add Link
+            </Button>
+          </form>
+
+          {/* Existing Bio Links List */}
+          {bioLinks.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
+              No links added yet. Use the form above to add your first bio link.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {bioLinks.map((item, idx) => {
+                const isEditing = editingIndex === idx;
+                return (
+                  <div
+                    key={`${item.url}-${idx}`}
+                    className="rounded-xl border border-border bg-background/60 p-3 transition-colors hover:border-border/90"
+                  >
+                    {isEditing ? (
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                        <Input
+                          placeholder="Link name"
+                          value={editLinkName}
+                          onChange={(e) => setEditLinkName(e.target.value)}
+                          className="sm:w-44"
+                        />
+                        <Input
+                          type="url"
+                          placeholder="https://..."
+                          value={editLinkUrl}
+                          onChange={(e) => setEditLinkUrl(e.target.value)}
+                          className="flex-1"
+                        />
+                        <div className="flex items-center gap-1.5">
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => handleSaveEditedLink(idx)}
+                            disabled={savingBio}
+                          >
+                            <Check className="size-3.5" />
+                            Save
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={cancelEditLink}
+                            disabled={savingBio}
+                          >
+                            <X className="size-3.5" />
+                            Cancel
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                            <Link2 className="size-3.5" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-medium text-foreground">
+                              {item.label || item.url}
+                            </p>
+                            <p className="truncate font-mono text-xs text-muted-foreground">
+                              {item.url}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-xs"
+                            onClick={() => startEditLink(idx)}
+                            title="Edit link"
+                            aria-label="Edit link"
+                          >
+                            <Pencil className="size-3.5" />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-xs"
+                            onClick={() => handleDeleteLink(idx)}
+                            disabled={savingBio}
+                            title="Delete link"
+                            aria-label="Delete link"
+                          >
+                            <Trash2 className="size-3.5 text-destructive" />
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </section>
+        </>
+      )}
     </div>
   );
 }

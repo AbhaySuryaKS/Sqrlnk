@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { isDatabaseConfigured, queryOne } from "@/db";
 import { resolveRequestUser } from "@/lib/auth/server";
 import { hashPassword } from "@/lib/crypto";
-import { invalidateLinkCache } from "@/lib/redis";
+import { revalidateLinkTags } from "@/lib/cached-data";
 import {
   formatShortUrl,
   getBaseUrl,
@@ -63,6 +63,8 @@ export async function GET(request, { params }) {
     if (!row) {
       return NextResponse.json({ error: "Link not found." }, { status: 404 });
     }
+    revalidateLinkTags(updated.slug, existing.slug, user.id);
+
     return NextResponse.json({
       link: {
         ...row,
@@ -206,7 +208,7 @@ export async function PATCH(request, { params }) {
       values
     );
 
-    await invalidateLinkCache(updated.slug, existing.slug, user.id);
+    revalidateLinkTags(updated.slug, existing.slug, user.id);
 
     return NextResponse.json({
       link: {
@@ -235,7 +237,7 @@ export async function DELETE(request, { params }) {
       return NextResponse.json({ error: "Link not found." }, { status: 404 });
     }
 
-    await invalidateLinkCache(deleted.slug, null, user.id);
+    revalidateLinkTags(deleted.slug, null, user.id);
     return NextResponse.json({ deleted: true, id: deleted.id });
   } catch (err) {
     console.error("DELETE /api/links/[id] error:", err);

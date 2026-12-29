@@ -3,7 +3,7 @@
 import { Suspense, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { AlertTriangle, ArrowRight, Lock } from "lucide-react";
+import { AlertTriangle, Lock } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -93,7 +93,6 @@ function UnlockSlugContent() {
           </div>
           <Button type="submit" className="w-full" disabled={loading}>
             {loading ? "Verifying..." : "Unlock & Continue"}
-            {!loading && <ArrowRight className="size-4" />}
           </Button>
         </form>
 

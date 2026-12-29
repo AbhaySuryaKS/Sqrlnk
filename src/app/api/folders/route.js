@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { isDatabaseConfigured, query, queryOne } from "@/db";
 import { resolveRequestUser } from "@/lib/auth/server";
 import { createFolderSchema, getPlanLimits } from "@/lib/validators";
+import { getCachedUserFolders, revalidateFolderTags } from "@/lib/cached-data";
 
 export async function GET(request) {
   if (!isDatabaseConfigured()) {
@@ -13,17 +14,7 @@ export async function GET(request) {
   }
 
   try {
-    const folders = await query(
-      `SELECT f.id, f.name, f.color, f.created_at,
-              COUNT(l.id)::int AS link_count,
-              COALESCE(SUM(l.click_count), 0)::int AS total_clicks
-       FROM folders f
-       LEFT JOIN links l ON l.folder_id = f.id
-       WHERE f.user_id = $1
-       GROUP BY f.id
-       ORDER BY f.created_at DESC`,
-      [resolved.user.id]
-    );
+    const folders = await getCachedUserFolders(resolved.user.id);
     return NextResponse.json({ folders });
   } catch (err) {
     console.error("GET /api/folders error:", err);
@@ -57,7 +48,7 @@ export async function POST(request) {
     );
     if (Number(countRow?.count) >= limits.maxFolders) {
       return NextResponse.json(
-        { error: `Folder limit reached (${limits.maxFolders} on ${limits.label} plan).` },
+        { error: `Folder limit reached (${limits.maxFolders} folders max).` },
         { status: 403 }
       );
     }
@@ -69,6 +60,7 @@ export async function POST(request) {
       [resolved.user.id, parsed.data.name, parsed.data.color]
     );
 
+    revalidateFolderTags(resolved.user.id);
     return NextResponse.json({ folder: { ...folder, link_count: 0, total_clicks: 0 } }, { status: 201 });
   } catch (err) {
     console.error("POST /api/folders error:", err);
@@ -108,6 +100,7 @@ export async function PATCH(request) {
     if (!updated) {
       return NextResponse.json({ error: "Folder not found." }, { status: 404 });
     }
+    revalidateFolderTags(resolved.user.id);
     return NextResponse.json({ folder: updated });
   } catch (err) {
     console.error("PATCH /api/folders error:", err);
@@ -138,6 +131,7 @@ export async function DELETE(request) {
     if (!deleted) {
       return NextResponse.json({ error: "Folder not found." }, { status: 404 });
     }
+    revalidateFolderTags(resolved.user.id);
     return NextResponse.json({ deleted: true, id: deleted.id });
   } catch (err) {
     console.error("DELETE /api/folders error:", err);

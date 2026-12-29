@@ -1,6 +1,9 @@
+import { Suspense } from "react";
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { connection } from "next/server";
+import { getAuthSession } from "@/lib/auth/server";
 import {
-  ArrowUpRight,
   ChartNoAxesCombined,
   Globe,
   Lock,
@@ -9,11 +12,9 @@ import {
   Smartphone,
   Zap,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ShortenerWidget } from "@/components/shortener-widget";
 import { FeatureMatrix } from "@/components/feature-matrix";
-import { PricingSection } from "@/components/pricing-section";
 import { Footer } from "@/components/footer";
 
 const HIGHLIGHTS = [
@@ -61,27 +62,23 @@ const HIGHLIGHTS = [
   },
 ];
 
-export default function HomePage() {
+async function HomeContent() {
+  await connection();
+  const session = await getAuthSession();
+  if (session?.user) {
+    redirect("/dashboard");
+  }
+
   return (
     <div className="flex min-h-[calc(100vh-4rem)] flex-col">
       <main className="flex-1">
         {/* Hero */}
         <section className="relative overflow-hidden border-b border-border bg-grid-subtle">
-          <div className="pointer-events-none absolute inset-0 hero-glow" />
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-background/10 via-background/70 to-background" />
           <div className="relative mx-auto max-w-5xl px-4 py-16 sm:px-6 sm:py-24">
-            <div className="mx-auto mb-10 max-w-3xl space-y-5 text-center">
-              <div className="flex justify-center">
-                <Badge variant="accent" className="px-3.5 py-1 shadow-xs">
-                  Short links, QR codes &amp; real analytics
-                </Badge>
-              </div>
-              <h1 className="text-4xl font-bold tracking-tight text-foreground sm:text-6xl sm:leading-[1.08]">
-                Shorten long links.
-                <br />
-                <span className="bg-gradient-to-r from-primary via-indigo-500 to-cyan-500 bg-clip-text text-transparent">
-                  Share clean.
-                </span>
+            <div className="mx-auto mb-10 max-w-3xl space-y-4 text-center">
+              <h1 className="text-4xl font-bold text-foreground sm:text-5xl sm:leading-[1.12]">
+                Shorten long links and share them cleanly
               </h1>
               <p className="mx-auto max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">
                 Sqrlnk is a URL shortener and QR code generator. Shorten links
@@ -95,18 +92,17 @@ export default function HomePage() {
             <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-muted-foreground">
               <span className="inline-flex items-center gap-1.5">
                 <ShieldCheck className="size-3.5 text-emerald-600 dark:text-emerald-400" />
-                Zero fake data or mock metrics
+                Real click tracking
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <Zap className="size-3.5 text-primary" />
-                Instant dynamic redirects
+                Dynamic redirects
               </span>
               <Link
                 href="/preview"
-                className="inline-flex items-center gap-1 font-medium text-foreground underline decoration-primary/50 underline-offset-4 transition-colors hover:text-primary"
+                className="font-medium text-foreground underline decoration-primary/50 underline-offset-4 transition-colors hover:text-primary"
               >
                 Try /slug+ safe preview
-                <ArrowUpRight className="size-3" />
               </Link>
             </div>
           </div>
@@ -114,10 +110,9 @@ export default function HomePage() {
 
         {/* Core Features */}
         <section className="mx-auto max-w-6xl px-4 py-18 sm:px-6">
-          <div className="mb-10 max-w-2xl space-y-3">
-            <Badge variant="accent">Built for speed &amp; clarity</Badge>
-            <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">
-              Everything you need to own your links.
+          <div className="mb-10 max-w-2xl">
+            <h2 className="text-3xl font-bold sm:text-4xl">
+              Everything you need to manage your links
             </h2>
           </div>
 
@@ -127,7 +122,7 @@ export default function HomePage() {
               return (
                 <div
                   key={item.title}
-                  className="group space-y-3.5 rounded-2xl border border-border bg-card p-6 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/35 hover:shadow-md hover:shadow-primary/5"
+                  className="space-y-3.5 rounded-2xl border border-border bg-card p-6 shadow-xs transition-colors hover:border-primary/35"
                 >
                   <div
                     className={`flex size-11 items-center justify-center rounded-xl ${item.tint}`}
@@ -151,11 +146,6 @@ export default function HomePage() {
           <FeatureMatrix />
         </div>
 
-        {/* Pricing */}
-        <div className="border-t border-border">
-          <PricingSection />
-        </div>
-
         {/* Final CTA */}
         <section className="border-t border-border bg-gradient-to-r from-primary/8 via-card to-cyan-500/8">
           <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-6 px-4 py-16 sm:px-6 md:flex-row md:items-center">
@@ -173,7 +163,6 @@ export default function HomePage() {
               </Button>
               <Button size="lg" render={<Link href="/signup" />}>
                 Get started free
-                <ArrowUpRight className="size-4" />
               </Button>
             </div>
           </div>
@@ -182,5 +171,13 @@ export default function HomePage() {
 
       <Footer />
     </div>
+  );
+}
+
+export default function HomePage() {
+  return (
+    <Suspense fallback={<div className="min-h-[calc(100vh-4rem)] bg-background" />}>
+      <HomeContent />
+    </Suspense>
   );
 }

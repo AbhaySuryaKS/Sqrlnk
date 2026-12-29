@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Globe, Smartphone, Split } from "lucide-react";
+import { Globe, Smartphone, Split } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Footer } from "@/components/footer";
@@ -66,7 +66,6 @@ export default function SmartRoutingPage() {
           </div>
           <Button render={<Link href="/dashboard" />}>
             Open Dashboard
-            <ArrowRight className="size-3.5" />
           </Button>
         </div>
       </main>

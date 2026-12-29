@@ -1,5 +1,4 @@
 import { Check, Minus } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import {
   Table,
   TableBody,
@@ -56,9 +55,8 @@ export function FeatureMatrix() {
   return (
     <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
       <div className="mb-8 max-w-2xl space-y-3">
-        <Badge variant="secondary">Comparison</Badge>
-        <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">
-          Simple for guests. Full control when signed in.
+        <h2 className="text-3xl font-bold sm:text-4xl">
+          Simple for guests, full control when signed in
         </h2>
         <p className="text-sm text-muted-foreground sm:text-base">
           Shorten right away without an account, or sign in to organize links,

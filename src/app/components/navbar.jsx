@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -8,16 +8,16 @@ import {
   QrCode,
   ChartNoAxesCombined,
   Smartphone,
-  WandSparkles,
-  Code2,
-  ArrowUpRight,
+  Tag,
   Menu,
   X,
   ChevronDown,
+  FileText,
+  FolderOpen,
   Globe,
-  ShieldCheck,
   LayoutDashboard,
   LogOut,
+  Settings,
 } from "lucide-react";
 
 import {
@@ -52,6 +52,12 @@ const products = [
     href: "/preview",
     icon: Globe,
   },
+  {
+    title: "Public Share",
+    description: "Share text (50k chars) & files (up to 15 MB zip).",
+    href: "/share",
+    icon: FileText,
+  },
 ];
 
 const solutions = [
@@ -65,7 +71,7 @@ const solutions = [
     title: "UTM Builder",
     description: "Build trackable campaign URLs.",
     href: "/utm-builder",
-    icon: WandSparkles,
+    icon: Tag,
   },
   {
     title: "Smart Routing",
@@ -75,19 +81,13 @@ const solutions = [
   },
 ];
 
-const developers = [
-  {
-    title: "Link Reference",
-    description: "Explore how Sqrlnk redirects and previews work.",
-    href: "/docs",
-    icon: Code2,
-  },
-  {
-    title: "Safe Preview",
-    description: "Inspect any short link before opening it.",
-    href: "/preview",
-    icon: ShieldCheck,
-  },
+const workspaceItems = [
+  { href: "/dashboard", label: "Links", icon: Link2, exact: true },
+  { href: "/dashboard/analytics", label: "Analytics", icon: ChartNoAxesCombined },
+  { href: "/dashboard/folders", label: "Folders", icon: FolderOpen },
+  { href: "/dashboard/qr", label: "QR Generator", icon: QrCode },
+  { href: "/dashboard/shares", label: "Shares", icon: FileText },
+  { href: "/dashboard/settings", label: "Settings", icon: Settings },
 ];
 
 function MenuList({ items }) {
@@ -177,6 +177,7 @@ export default function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [activeSection, setActiveSection] = useState("");
   const [user, setUser] = useState(null);
+  const headerRef = useRef(null);
 
   useEffect(() => {
     let active = true;
@@ -201,6 +202,28 @@ export default function Navbar() {
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onPointerDown = (e) => {
+      if (headerRef.current && !headerRef.current.contains(e.target)) {
+        setMobileOpen(false);
+        setActiveSection("");
+      }
+    };
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") {
+        setMobileOpen(false);
+        setActiveSection("");
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [mobileOpen]);
 
   const closeMobile = () => {
     setMobileOpen(false);
@@ -228,10 +251,20 @@ export default function Navbar() {
     return null;
   }
 
+  const isFullWidth =
+    pathname?.startsWith("/dashboard") || pathname?.startsWith("/share");
+
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-border/70 bg-background/85 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-        <BrandLogo onClick={closeMobile} />
+    <header
+      ref={headerRef}
+      className="sticky top-0 z-40 w-full border-b border-border/70 bg-background/85 backdrop-blur-md"
+    >
+      <div
+        className={`flex h-16 items-center justify-between px-4 sm:px-6 ${
+          isFullWidth ? "w-full" : "mx-auto max-w-6xl"
+        }`}
+      >
+        <BrandLogo href={user ? "/dashboard" : "/"} onClick={closeMobile} />
 
         <NavigationMenu className="hidden md:flex">
           <NavigationMenuList className="gap-0.5">
@@ -250,24 +283,6 @@ export default function Navbar() {
               </NavigationMenuTrigger>
               <NavigationMenuContent>
                 <MenuList items={solutions} />
-              </NavigationMenuContent>
-            </NavigationMenuItem>
-
-            <NavigationMenuItem>
-              <NavigationMenuLink
-                render={<Link href="/pricing" />}
-                className="inline-flex h-9 items-center px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-              >
-                Pricing
-              </NavigationMenuLink>
-            </NavigationMenuItem>
-
-            <NavigationMenuItem>
-              <NavigationMenuTrigger className="h-9 bg-transparent px-3 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground">
-                Guides
-              </NavigationMenuTrigger>
-              <NavigationMenuContent>
-                <MenuList items={developers} />
               </NavigationMenuContent>
             </NavigationMenuItem>
           </NavigationMenuList>
@@ -299,7 +314,6 @@ export default function Navbar() {
               </Button>
               <Button size="sm" render={<Link href="/signup" />}>
                 Get started
-                <ArrowUpRight className="size-3.5" />
               </Button>
             </>
           )}
@@ -322,6 +336,37 @@ export default function Navbar() {
       {mobileOpen && (
         <div className="max-h-[calc(100dvh-64px)] overflow-y-auto border-t border-border/60 bg-background md:hidden">
           <div className="mx-auto max-w-6xl px-4 pt-2 pb-5">
+            {user && (
+              <div className="border-b border-border/60 py-3">
+                <p className="px-2 pb-2 text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
+                  Workspace
+                </p>
+                <div className="space-y-1">
+                  {workspaceItems.map((item) => {
+                    const Icon = item.icon;
+                    const active = item.exact
+                      ? pathname === item.href
+                      : pathname?.startsWith(item.href);
+                    return (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        onClick={closeMobile}
+                        className={`flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors ${
+                          active
+                            ? "bg-primary text-primary-foreground shadow-xs"
+                            : "text-foreground hover:bg-accent"
+                        }`}
+                      >
+                        <Icon className="size-4 shrink-0" />
+                        <span>{item.label}</span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             <MobileSection
               title="Products"
               items={products}
@@ -334,20 +379,6 @@ export default function Navbar() {
               items={solutions}
               open={activeSection === "Solutions"}
               onToggle={() => toggleSection("Solutions")}
-              onNavigate={closeMobile}
-            />
-            <Link
-              href="/pricing"
-              onClick={closeMobile}
-              className="block border-b border-border/60 py-3.5 text-sm font-medium text-foreground"
-            >
-              Pricing
-            </Link>
-            <MobileSection
-              title="Guides"
-              items={developers}
-              open={activeSection === "Guides"}
-              onToggle={() => toggleSection("Guides")}
               onNavigate={closeMobile}
             />
 
@@ -379,7 +410,6 @@ export default function Navbar() {
                     render={<Link href="/signup" onClick={closeMobile} />}
                   >
                     Get started
-                    <ArrowUpRight className="size-3.5" />
                   </Button>
                 </>
               )}

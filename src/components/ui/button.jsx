@@ -41,11 +41,18 @@ function Button({
   className,
   variant = "default",
   size = "default",
+  nativeButton,
   ...props
 }) {
+  const isNonNativeRender =
+    props.render !== undefined &&
+    typeof props.render === "object" &&
+    props.render?.type !== "button";
+
   return (
     <ButtonPrimitive
       data-slot="button"
+      nativeButton={nativeButton ?? (isNonNativeRender ? false : true)}
       className={cn(buttonVariants({ variant, size, className }))}
       {...props}
     />

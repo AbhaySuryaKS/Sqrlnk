@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ArrowRight } from "lucide-react";
+import { AlertTriangle, CheckCircle2, MailCheck } from "lucide-react";
 import { authClient } from "@/lib/auth/client";
 import { AuthShell, GoogleIcon } from "@/components/auth-shell";
+import { EmailVerificationOtp } from "@/components/email-verification-otp";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -19,10 +20,31 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState("");
+  const [needsVerification, setNeedsVerification] = useState(false);
+  const [verifyStep, setVerifyStep] = useState(false);
+  const [sendingCode, setSendingCode] = useState(false);
+  const [verifiedNotice, setVerifiedNotice] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/me")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (active && data?.user) {
+          router.replace("/dashboard");
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [router]);
 
   const handleEmailSignIn = async (e) => {
     e.preventDefault();
     setError("");
+    setNeedsVerification(false);
+    setVerifiedNotice(false);
     setLoading(true);
     try {
       const res = await authClient.signIn.email({
@@ -31,7 +53,14 @@ export default function LoginPage() {
         callbackURL: "/dashboard",
       });
       if (res?.error) {
-        setError(res.error.message || "Invalid email or password.");
+        const msg = res.error.message || "Invalid email or password.";
+        setError(msg);
+        if (
+          res.error.code === "EMAIL_NOT_VERIFIED" ||
+          msg.toLowerCase().includes("verif")
+        ) {
+          setNeedsVerification(true);
+        }
         return;
       }
       router.push("/dashboard");
@@ -40,6 +69,27 @@ export default function LoginPage() {
       setError(err?.message || "Unable to sign in. Please try again.");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleStartVerification = async () => {
+    if (!email.trim()) return;
+    setError("");
+    setSendingCode(true);
+    try {
+      const res = await authClient.emailOtp.sendVerificationOtp({
+        email: email.trim(),
+        type: "email-verification",
+      });
+      if (res?.error) {
+        setError(res.error.message || "Could not send verification code.");
+        return;
+      }
+      setVerifyStep(true);
+    } catch (err) {
+      setError(err?.message || "Could not send verification code.");
+    } finally {
+      setSendingCode(false);
     }
   };
 
@@ -61,6 +111,38 @@ export default function LoginPage() {
     }
   };
 
+  if (verifyStep) {
+    return (
+      <AuthShell
+        title="Verify your email"
+        subtitle={
+          <>
+            Enter the 6-digit code sent to{" "}
+            <span className="font-medium text-foreground">{email.trim()}</span>.
+          </>
+        }
+      >
+        <EmailVerificationOtp
+          email={email}
+          password={password}
+          backLabel="Back to sign in"
+          onBack={() => setVerifyStep(false)}
+          onVerified={({ hasSession }) => {
+            if (hasSession) {
+              router.push("/dashboard");
+              router.refresh();
+            } else {
+              setVerifyStep(false);
+              setNeedsVerification(false);
+              setError("");
+              setVerifiedNotice(true);
+            }
+          }}
+        />
+      </AuthShell>
+    );
+  }
+
   return (
     <AuthShell
       title="Sign in to Sqrlnk"
@@ -78,10 +160,34 @@ export default function LoginPage() {
       }
     >
       <div className="space-y-5">
+        {verifiedNotice && (
+          <Alert variant="success">
+            <CheckCircle2 className="size-4" />
+            <AlertDescription>
+              Email verified! Sign in below to continue.
+            </AlertDescription>
+          </Alert>
+        )}
+
         {error && (
           <Alert variant="destructive">
             <AlertTriangle className="size-4" />
-            <AlertDescription>{error}</AlertDescription>
+            <AlertDescription className="space-y-2">
+              <p>{error}</p>
+              {needsVerification && email.trim() && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={handleStartVerification}
+                  disabled={sendingCode}
+                  className="bg-background text-foreground"
+                >
+                  <MailCheck className="size-3.5" />
+                  {sendingCode ? "Sending code..." : "Verify email with code"}
+                </Button>
+              )}
+            </AlertDescription>
           </Alert>
         )}
 
@@ -141,7 +247,6 @@ export default function LoginPage() {
 
           <Button type="submit" className="w-full" disabled={loading || googleLoading}>
             {loading ? "Signing in..." : "Sign in"}
-            {!loading && <ArrowRight className="size-4" />}
           </Button>
         </form>
       </div>

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { RefreshCw } from "lucide-react";
+import { Activity, BarChart3, MousePointerClick, RefreshCw, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -128,36 +128,56 @@ export default function WorkspaceAnalyticsPage() {
         </div>
       ) : data ? (
         <>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <div className="rounded-xl border border-border bg-card p-5 shadow-xs">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-                Clicks ({range})
-              </p>
-              <p className="mt-2 text-2xl font-bold tracking-tight">
+          <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+            <div className="rounded-xl border border-border bg-card p-5 shadow-xs transition-all hover:border-indigo-500/40 hover:shadow-sm">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                  Clicks ({range})
+                </p>
+                <span className="flex size-7 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+                  <MousePointerClick className="size-3.5" />
+                </span>
+              </div>
+              <p className="mt-2.5 text-2xl font-bold tracking-tight">
                 {formatNumber(data.summary?.range_clicks)}
               </p>
             </div>
-            <div className="rounded-xl border border-border bg-card p-5 shadow-xs">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-cyan-700 dark:text-cyan-400">
-                Unique Visitors ({range})
-              </p>
-              <p className="mt-2 text-2xl font-bold tracking-tight">
+            <div className="rounded-xl border border-border bg-card p-5 shadow-xs transition-all hover:border-cyan-500/40 hover:shadow-sm">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-cyan-700 dark:text-cyan-400">
+                  Unique Visitors ({range})
+                </p>
+                <span className="flex size-7 items-center justify-center rounded-lg bg-cyan-500/10 text-cyan-700 dark:text-cyan-400">
+                  <Users className="size-3.5" />
+                </span>
+              </div>
+              <p className="mt-2.5 text-2xl font-bold tracking-tight">
                 {formatNumber(data.summary?.unique_visitors)}
               </p>
             </div>
-            <div className="rounded-xl border border-border bg-card p-5 shadow-xs">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                All-Time Clicks
-              </p>
-              <p className="mt-2 text-2xl font-bold tracking-tight">
+            <div className="rounded-xl border border-border bg-card p-5 shadow-xs transition-all hover:border-emerald-500/40 hover:shadow-sm">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                  All-Time Clicks
+                </p>
+                <span className="flex size-7 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                  <BarChart3 className="size-3.5" />
+                </span>
+              </div>
+              <p className="mt-2.5 text-2xl font-bold tracking-tight">
                 {formatNumber(data.summary?.all_time_clicks)}
               </p>
             </div>
-            <div className="rounded-xl border border-border bg-card p-5 shadow-xs">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400">
-                Active Links
-              </p>
-              <p className="mt-2 text-2xl font-bold tracking-tight">
+            <div className="rounded-xl border border-border bg-card p-5 shadow-xs transition-all hover:border-amber-500/40 hover:shadow-sm">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400">
+                  Active Links
+                </p>
+                <span className="flex size-7 items-center justify-center rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-400">
+                  <Activity className="size-3.5" />
+                </span>
+              </div>
+              <p className="mt-2.5 text-2xl font-bold tracking-tight">
                 {formatNumber(data.summary?.active_links)}
               </p>
             </div>

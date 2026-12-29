@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import { createNeonAuth } from "@neondatabase/auth/next/server";
-import { isDatabaseConfigured, queryOne } from "@/db";
+import { isDatabaseConfigured, query, queryOne } from "@/db";
 
 export function isNeonAuthConfigured() {
   return Boolean(
@@ -47,11 +47,21 @@ export async function getAuthSession() {
   }
 }
 
+let fallbackColumnEnsured = false;
+
+async function ensureFallbackColumn() {
+  if (fallbackColumnEnsured) return;
+  await query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS fallback_url TEXT`);
+  fallbackColumnEnsured = true;
+}
+
 /**
  * Ensures the Neon Auth user exists in our public.users table and returns the row.
  */
 export async function ensureAppUser(authUser) {
   if (!authUser?.email || !isDatabaseConfigured()) return null;
+
+  await ensureFallbackColumn();
 
   const email = String(authUser.email).toLowerCase().trim();
   const providerId = String(authUser.id || email);
@@ -61,7 +71,7 @@ export async function ensureAppUser(authUser) {
 
   const existing = await queryOne(
     `SELECT id, email, name, avatar_url, provider, provider_id, plan,
-            subscription_status, plan_expires_at, created_at, updated_at
+            fallback_url, subscription_status, plan_expires_at, created_at, updated_at
      FROM users
      WHERE email = $1`,
     [email]
@@ -79,7 +89,7 @@ export async function ensureAppUser(authUser) {
              updated_at = CURRENT_TIMESTAMP
          WHERE id = $1
          RETURNING id, email, name, avatar_url, provider, provider_id, plan,
-                   subscription_status, plan_expires_at, created_at, updated_at`,
+                   fallback_url, subscription_status, plan_expires_at, created_at, updated_at`,
         [existing.id, name, avatarUrl]
       );
       return updated || existing;
@@ -95,7 +105,7 @@ export async function ensureAppUser(authUser) {
            avatar_url = COALESCE(EXCLUDED.avatar_url, users.avatar_url),
            updated_at = CURRENT_TIMESTAMP
      RETURNING id, email, name, avatar_url, provider, provider_id, plan,
-               subscription_status, plan_expires_at, created_at, updated_at`,
+               fallback_url, subscription_status, plan_expires_at, created_at, updated_at`,
     [email, name, avatarUrl, provider, providerId]
   );
 }

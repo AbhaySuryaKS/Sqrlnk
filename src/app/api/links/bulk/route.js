@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { isDatabaseConfigured, queryOne } from "@/db";
 import { resolveRequestUser } from "@/lib/auth/server";
 import { generateSlug } from "@/lib/crypto";
+import { revalidateLinkTags } from "@/lib/cached-data";
 import {
   formatShortUrl,
   getBaseUrl,
@@ -93,6 +94,10 @@ export async function POST(request) {
         ...inserted,
         short_url: formatShortUrl(inserted.slug, baseUrl),
       });
+    }
+
+    if (created.length > 0) {
+      revalidateLinkTags(null, null, resolved.user.id);
     }
 
     return NextResponse.json({ created, errors }, { status: 201 });

@@ -2,12 +2,6 @@ import { NextResponse } from "next/server";
 import { isDatabaseConfigured, query, queryOne } from "@/db";
 import { resolveRequestUser } from "@/lib/auth/server";
 import { getRangeStartDate } from "@/lib/analytics";
-import {
-  ANALYTICS_CACHE_TTL,
-  analyticsCacheKey,
-  cacheGet,
-  cacheSet,
-} from "@/lib/redis";
 import { formatShortUrl, getBaseUrl } from "@/lib/validators";
 
 export async function GET(request, { params }) {
@@ -41,20 +35,6 @@ export async function GET(request, { params }) {
 
     if (!link) {
       return NextResponse.json({ error: "Link not found." }, { status: 404 });
-    }
-
-    const cacheKey = analyticsCacheKey(`link:${id}`, range);
-    const cached = await cacheGet(cacheKey);
-    if (cached) {
-      return NextResponse.json({
-        ...cached,
-        link: {
-          ...link,
-          click_count: Number(link.click_count) || 0,
-          short_url: formatShortUrl(link.slug, getBaseUrl(request)),
-        },
-        cached: true,
-      });
     }
 
     const since = getRangeStartDate(range);
@@ -154,8 +134,6 @@ export async function GET(request, { params }) {
       recent,
     };
 
-    await cacheSet(cacheKey, payload, ANALYTICS_CACHE_TTL);
-
     return NextResponse.json({
       ...payload,
       link: {
@@ -163,7 +141,6 @@ export async function GET(request, { params }) {
         click_count: Number(link.click_count) || 0,
         short_url: formatShortUrl(link.slug, getBaseUrl(request)),
       },
-      cached: false,
     });
   } catch (err) {
     console.error("GET /api/links/[id]/analytics error:", err);

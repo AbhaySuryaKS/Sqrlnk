@@ -26,7 +26,6 @@ export function GoogleIcon({ className = "size-4" }) {
 export function AuthShell({ title, subtitle, footer, children }) {
   return (
     <div className="relative flex min-h-[calc(100vh-4rem)] flex-col items-center justify-center overflow-hidden bg-grid-subtle px-4 py-12">
-      <div className="pointer-events-none absolute inset-0 hero-glow" />
       <div className="relative w-full max-w-md rounded-2xl border border-border bg-card/95 p-6 shadow-xl shadow-primary/5 backdrop-blur-sm sm:p-8">
         <div className="mb-6 space-y-3">
           <BrandLogo size="sm" />

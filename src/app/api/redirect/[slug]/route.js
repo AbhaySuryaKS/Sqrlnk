@@ -1,12 +1,6 @@
 import { NextResponse, after } from "next/server";
 import { isDatabaseConfigured, query, queryOne } from "@/db";
-import {
-  cacheGet,
-  cacheSet,
-  linkCacheKey,
-  LINK_CACHE_TTL,
-  invalidateLinkCache,
-} from "@/lib/redis";
+import { getCachedLinkBySlug, revalidateLinkTags } from "@/lib/cached-data";
 import {
   isLinkPreviewCrawler,
   parseClickMetadata,
@@ -111,24 +105,7 @@ export async function GET(request, { params }) {
   }
 
   try {
-    // 1. Check Redis cache first
-    let link = await cacheGet(linkCacheKey(slug));
-    if (!link) {
-      link = await queryOne(
-        `SELECT id, user_id, slug, destination_url, title, is_active,
-                (password_hash IS NOT NULL) AS is_password_protected,
-                expires_at, max_clicks, click_count,
-                ios_url, android_url, ab_test_url, ab_split_percent, geo_targets,
-                og_title, og_description, og_image,
-                qr_fg_color, qr_bg_color, created_at
-         FROM links
-         WHERE slug = $1`,
-        [slug]
-      );
-      if (link) {
-        await cacheSet(linkCacheKey(slug), link, LINK_CACHE_TTL);
-      }
-    }
+    const link = await getCachedLinkBySlug(slug);
 
     if (!link) {
       return htmlStatusPage({
@@ -139,8 +116,23 @@ export async function GET(request, { params }) {
       });
     }
 
+    const getOwnerFallback = async () => {
+      if (!link.user_id) return null;
+      try {
+        const owner = await queryOne(
+          `SELECT fallback_url FROM users WHERE id = $1`,
+          [link.user_id]
+        );
+        return owner?.fallback_url || null;
+      } catch {
+        return null;
+      }
+    };
+
     // 2. Validate active status
     if (!link.is_active) {
+      const fallback = await getOwnerFallback();
+      if (fallback) return NextResponse.redirect(fallback, 302);
       return htmlStatusPage({
         title: "Link Paused",
         heading: "This link is currently paused",
@@ -151,6 +143,8 @@ export async function GET(request, { params }) {
 
     // 3. Validate expiration date
     if (link.expires_at && new Date(link.expires_at) <= new Date()) {
+      const fallback = await getOwnerFallback();
+      if (fallback) return NextResponse.redirect(fallback, 302);
       return htmlStatusPage({
         title: "Link Expired",
         heading: "This link has expired",
@@ -166,6 +160,8 @@ export async function GET(request, { params }) {
         [link.id]
       );
       if (liveCount && Number(liveCount.click_count) >= Number(link.max_clicks)) {
+        const fallback = await getOwnerFallback();
+        if (fallback) return NextResponse.redirect(fallback, 302);
         return htmlStatusPage({
           title: "Click Limit Reached",
           heading: "Link limit reached",
@@ -221,7 +217,7 @@ export async function GET(request, { params }) {
           `UPDATE links SET click_count = click_count + 1 WHERE id = $1`,
           [link.id]
         );
-        await invalidateLinkCache(link.slug, null, link.user_id);
+        revalidateLinkTags(link.slug, null, link.user_id);
       } catch (err) {
         console.error("Async click logging failed:", err);
       }

@@ -19,6 +19,7 @@ export const RESERVED_SLUGS_FALLBACK = new Set([
   "pricing",
   "qr",
   "preview",
+  "share",
   "analytics",
   "utm-builder",
   "smart-routing",

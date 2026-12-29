@@ -2,7 +2,7 @@ import { NextResponse, after } from "next/server";
 import { isDatabaseConfigured, query, queryOne } from "@/db";
 import { extractClientIp, hashIp, verifyPassword } from "@/lib/crypto";
 import { parseClickMetadata, resolveDestinationUrl } from "@/lib/analytics";
-import { invalidateLinkCache } from "@/lib/redis";
+import { revalidateLinkTags } from "@/lib/cached-data";
 
 export async function POST(request) {
   try {
@@ -75,7 +75,7 @@ export async function POST(request) {
           `UPDATE links SET click_count = click_count + 1 WHERE id = $1`,
           [link.id]
         );
-        await invalidateLinkCache(link.slug, null, link.user_id);
+        revalidateLinkTags(link.slug, null, link.user_id);
       } catch (err) {
         console.error("Unlock click logging failed:", err);
       }

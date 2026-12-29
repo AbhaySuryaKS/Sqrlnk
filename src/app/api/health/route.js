@@ -1,6 +1,5 @@
 import { NextResponse, connection } from "next/server";
 import { isDatabaseConfigured, queryOne } from "@/db";
-import { getRedisMode, pingRedis } from "@/lib/redis";
 
 export async function GET() {
   await connection();
@@ -9,7 +8,6 @@ export async function GET() {
     neonAuthConfigured: Boolean(
       process.env.NEON_AUTH_BASE_URL && process.env.NEON_AUTH_COOKIE_SECRET
     ),
-    redisMode: getRedisMode(),
   };
 
   let database = { ok: false, error: envStatus.databaseConfigured ? null : "DATABASE_URL missing" };
@@ -22,8 +20,6 @@ export async function GET() {
     }
   }
 
-  const redis = await pingRedis();
-
   const healthy = database.ok;
   return NextResponse.json(
     {
@@ -31,7 +27,6 @@ export async function GET() {
       timestamp: new Date().toISOString(),
       services: {
         database,
-        redis,
         neonAuth: {
           configured: envStatus.neonAuthConfigured,
         },

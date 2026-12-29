@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { isDatabaseConfigured, queryOne } from "@/db";
-import { linkCacheKey, cacheGet, cacheSet, LINK_CACHE_TTL } from "@/lib/redis";
+import { isDatabaseConfigured } from "@/db";
+import { getCachedLinkBySlug } from "@/lib/cached-data";
 
 export async function GET(request, { params }) {
   try {
@@ -18,31 +18,7 @@ export async function GET(request, { params }) {
       );
     }
 
-    let link = await cacheGet(linkCacheKey(slug));
-    if (!link) {
-      link = await queryOne(
-        `SELECT id, slug, destination_url, title, is_active,
-                (password_hash IS NOT NULL) AS is_password_protected,
-                expires_at, max_clicks, click_count,
-                og_title, og_description, og_image,
-                qr_fg_color, qr_bg_color, created_at
-         FROM links
-         WHERE slug = $1`,
-        [slug]
-      );
-      if (link) {
-        await cacheSet(linkCacheKey(slug), link, LINK_CACHE_TTL);
-      }
-    } else {
-      // Refresh real click count directly from DB so preview shows live real count
-      const live = await queryOne(
-        `SELECT click_count, is_active, expires_at, max_clicks FROM links WHERE slug = $1`,
-        [slug]
-      );
-      if (live) {
-        link = { ...link, ...live };
-      }
-    }
+    const link = await getCachedLinkBySlug(slug);
 
     if (!link) {
       return NextResponse.json({ error: "Short link not found." }, { status: 404 });

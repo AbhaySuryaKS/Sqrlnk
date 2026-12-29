@@ -2,7 +2,8 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ExternalLink } from "lucide-react";
-import { isDatabaseConfigured, queryOne } from "@/db";
+import { isDatabaseConfigured } from "@/db";
+import { getCachedBioByHandle } from "@/lib/cached-data";
 import { BrandLogo } from "@/components/brand-logo";
 
 async function BioContent({ handlePromise }) {
@@ -19,12 +20,7 @@ async function BioContent({ handlePromise }) {
     );
   }
 
-  const page = await queryOne(
-    `SELECT handle, display_name, bio, avatar_url, theme, links
-     FROM bio_pages
-     WHERE handle = $1`,
-    [cleanHandle]
-  );
+  const page = await getCachedBioByHandle(cleanHandle);
 
   if (!page) {
     notFound();

@@ -7,6 +7,7 @@ const columns = [
     links: [
       { label: "URL Shortener", href: "/" },
       { label: "QR Generator", href: "/qr" },
+      { label: "Public Share", href: "/share" },
       { label: "Link Preview", href: "/preview" },
       { label: "UTM Builder", href: "/utm-builder" },
     ],
@@ -23,8 +24,6 @@ const columns = [
   {
     title: "Explore",
     links: [
-      { label: "Pricing", href: "/pricing" },
-      { label: "Reference", href: "/docs" },
       { label: "Settings", href: "/dashboard/settings" },
     ],
   },

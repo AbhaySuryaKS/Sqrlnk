@@ -7,9 +7,11 @@ import {
   Activity,
   BarChart3,
   Check,
+  Clock,
   Copy,
   Download,
   ExternalLink,
+  Link2,
   Lock,
   Pause,
   Pencil,
@@ -44,14 +46,15 @@ import {
 } from "@/components/ui/dialog";
 import { LinkEditorDialog } from "@/components/link-editor-dialog";
 import { QrCodeDisplay } from "@/components/qr-studio";
+import { useToast } from "@/components/ui/toast";
 import { formatNumber, formatRelativeDate } from "@/lib/validators";
 
 export default function DashboardPage() {
+  const toast = useToast();
   const [links, setLinks] = useState([]);
   const [folders, setFolders] = useState([]);
   const [summary, setSummary] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [folderFilter, setFolderFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -60,13 +63,14 @@ export default function DashboardPage() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingLink, setEditingLink] = useState(null);
   const [qrLink, setQrLink] = useState(null);
+  const [linkToDelete, setLinkToDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkStatus, setBulkStatus] = useState(null);
   const [bulkLoading, setBulkLoading] = useState(false);
   const [healthLoadingId, setHealthLoadingId] = useState(null);
 
   const loadData = useCallback(async () => {
-    setError("");
     try {
       const qs = new URLSearchParams();
       if (search.trim()) qs.set("search", search.trim());
@@ -84,7 +88,7 @@ export default function DashboardPage() {
         setLinks(lJson.links || []);
       } else {
         const err = await linksRes.json().catch(() => ({}));
-        setError(err.error || "Could not load links.");
+        toast.error(err.error || "Could not load links.");
       }
 
       if (foldersRes.ok) {
@@ -97,11 +101,11 @@ export default function DashboardPage() {
         setSummary(aJson.summary || null);
       }
     } catch {
-      setError("Network error while loading dashboard.");
+      toast.error("Network error while loading dashboard.");
     } finally {
       setLoading(false);
     }
-  }, [search, folderFilter, statusFilter]);
+  }, [search, folderFilter, statusFilter, toast]);
 
   useEffect(() => {
     const t = setTimeout(loadData, 150);
@@ -111,6 +115,7 @@ export default function DashboardPage() {
   const copyShortUrl = async (link) => {
     await navigator.clipboard.writeText(link.short_url);
     setCopiedId(link.id);
+    toast.success(`Copied /${link.slug} to clipboard.`);
     setTimeout(() => setCopiedId(null), 1600);
   };
 
@@ -120,15 +125,36 @@ export default function DashboardPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ is_active: !link.is_active }),
     });
-    if (res.ok) loadData();
+    if (res.ok) {
+      toast.success(link.is_active ? `Paused /${link.slug}.` : `Activated /${link.slug}.`);
+      loadData();
+    } else {
+      toast.error("Could not update link status.");
+    }
   };
 
-  const deleteLink = async (link) => {
-    if (!window.confirm(`Permanently delete "/${link.slug}" and its click events?`)) {
-      return;
+  const deleteLink = (link) => {
+    setLinkToDelete(link);
+  };
+
+  const confirmDeleteLink = async () => {
+    if (!linkToDelete) return;
+    setDeleting(true);
+    try {
+      const res = await fetch(`/api/links/${linkToDelete.id}`, { method: "DELETE" });
+      if (res.ok) {
+        toast.success(`Deleted /${linkToDelete.slug}.`);
+        setLinkToDelete(null);
+        loadData();
+      } else {
+        const json = await res.json().catch(() => ({}));
+        toast.error(json.error || "Could not delete link.");
+      }
+    } catch {
+      toast.error("Network error while deleting link.");
+    } finally {
+      setDeleting(false);
     }
-    const res = await fetch(`/api/links/${link.id}`, { method: "DELETE" });
-    if (res.ok) loadData();
   };
 
   const checkHealth = async (link) => {
@@ -231,38 +257,74 @@ export default function DashboardPage() {
       </div>
 
       {/* Real KPI Summary */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="rounded-xl border border-border bg-card p-5 shadow-xs transition-colors hover:border-indigo-500/35">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-            Total Links
-          </p>
-          <p className="mt-2 text-2xl font-bold tracking-tight">
-            {summary ? formatNumber(summary.total_links) : "0"}
-          </p>
+      <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+        <div className="rounded-xl border border-border bg-card p-5 shadow-xs transition-all hover:border-indigo-500/40 hover:shadow-sm">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+              Total Links
+            </p>
+            <span className="flex size-7 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+              <Link2 className="size-3.5" />
+            </span>
+          </div>
+          <div className="mt-2.5 text-2xl font-bold tracking-tight">
+            {loading && !summary ? (
+              <Skeleton className="h-8 w-16" />
+            ) : (
+              formatNumber(summary?.total_links ?? 0)
+            )}
+          </div>
         </div>
-        <div className="rounded-xl border border-border bg-card p-5 shadow-xs transition-colors hover:border-emerald-500/35">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-            Active Links
-          </p>
-          <p className="mt-2 text-2xl font-bold tracking-tight">
-            {summary ? formatNumber(summary.active_links) : "0"}
-          </p>
+        <div className="rounded-xl border border-border bg-card p-5 shadow-xs transition-all hover:border-emerald-500/40 hover:shadow-sm">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+              Active Links
+            </p>
+            <span className="flex size-7 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+              <Activity className="size-3.5" />
+            </span>
+          </div>
+          <div className="mt-2.5 text-2xl font-bold tracking-tight">
+            {loading && !summary ? (
+              <Skeleton className="h-8 w-16" />
+            ) : (
+              formatNumber(summary?.active_links ?? 0)
+            )}
+          </div>
         </div>
-        <div className="rounded-xl border border-border bg-card p-5 shadow-xs transition-colors hover:border-cyan-500/35">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-cyan-700 dark:text-cyan-400">
-            All-Time Clicks
-          </p>
-          <p className="mt-2 text-2xl font-bold tracking-tight">
-            {summary ? formatNumber(summary.all_time_clicks) : "0"}
-          </p>
+        <div className="rounded-xl border border-border bg-card p-5 shadow-xs transition-all hover:border-cyan-500/40 hover:shadow-sm">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-cyan-700 dark:text-cyan-400">
+              All-Time Clicks
+            </p>
+            <span className="flex size-7 items-center justify-center rounded-lg bg-cyan-500/10 text-cyan-700 dark:text-cyan-400">
+              <BarChart3 className="size-3.5" />
+            </span>
+          </div>
+          <div className="mt-2.5 text-2xl font-bold tracking-tight">
+            {loading && !summary ? (
+              <Skeleton className="h-8 w-16" />
+            ) : (
+              formatNumber(summary?.all_time_clicks ?? 0)
+            )}
+          </div>
         </div>
-        <div className="rounded-xl border border-border bg-card p-5 shadow-xs transition-colors hover:border-amber-500/35">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400">
-            Clicks (Last 24h)
-          </p>
-          <p className="mt-2 text-2xl font-bold tracking-tight">
-            {summary ? formatNumber(summary.clicks_24h) : "0"}
-          </p>
+        <div className="rounded-xl border border-border bg-card p-5 shadow-xs transition-all hover:border-amber-500/40 hover:shadow-sm">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400">
+              Clicks (Last 24h)
+            </p>
+            <span className="flex size-7 items-center justify-center rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-400">
+              <Clock className="size-3.5" />
+            </span>
+          </div>
+          <div className="mt-2.5 text-2xl font-bold tracking-tight">
+            {loading && !summary ? (
+              <Skeleton className="h-8 w-16" />
+            ) : (
+              formatNumber(summary?.clicks_24h ?? 0)
+            )}
+          </div>
         </div>
       </div>
 
@@ -301,12 +363,6 @@ export default function DashboardPage() {
           <option value="expired">Expired</option>
         </NativeSelect>
       </div>
-
-      {error && (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
 
       {/* Links Table */}
       <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
@@ -388,7 +444,7 @@ export default function DashboardPage() {
                     {link.folder_name ? (
                       <span className="inline-flex items-center gap-1.5 text-xs">
                         <span
-                          className="size-2.5 shrink-0"
+                          className="size-2.5 shrink-0 rounded-full"
                           style={{ backgroundColor: link.folder_color || "#18181b" }}
                         />
                         {link.folder_name}
@@ -416,7 +472,7 @@ export default function DashboardPage() {
                       type="button"
                       onClick={() => checkHealth(link)}
                       disabled={healthLoadingId === link.id}
-                      className="inline-flex items-center gap-1 text-[11px] font-mono text-muted-foreground hover:text-foreground"
+                      className="inline-flex items-center gap-1 rounded-md border border-border/70 bg-muted/40 px-2 py-0.5 font-mono text-[11px] text-muted-foreground transition-colors hover:border-border hover:text-foreground"
                       title="Run live HTTP status check"
                     >
                       <Activity className="size-3" />
@@ -583,6 +639,45 @@ export default function DashboardPage() {
           <DialogFooter>
             <Button variant="outline" onClick={() => setBulkOpen(false)}>
               Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Link Confirmation Dialog */}
+      <Dialog
+        open={Boolean(linkToDelete)}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setLinkToDelete(null);
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Delete link</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to permanently delete{" "}
+              <span className="font-mono font-semibold text-foreground">
+                /{linkToDelete?.slug}
+              </span>{" "}
+              and all of its click events?
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setLinkToDelete(null)}
+              disabled={deleting}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={confirmDeleteLink}
+              disabled={deleting}
+            >
+              {deleting ? "Deleting..." : "Delete link"}
             </Button>
           </DialogFooter>
         </DialogContent>

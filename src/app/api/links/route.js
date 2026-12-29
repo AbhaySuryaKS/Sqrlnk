@@ -6,7 +6,8 @@ import {
   generateSlug,
   hashPassword,
 } from "@/lib/crypto";
-import { checkRateLimit, invalidateLinkCache } from "@/lib/redis";
+import { checkRateLimit } from "@/lib/rate-limit";
+import { getCachedUserLinks, revalidateLinkTags } from "@/lib/cached-data";
 import {
   createLinkSchema,
   formatShortUrl,
@@ -37,50 +38,11 @@ export async function GET(request) {
     const folderId = (searchParams.get("folder_id") || "").trim();
     const status = (searchParams.get("status") || "all").trim();
 
-    const params = [resolved.user.id];
-    const conditions = ["l.user_id = $1"];
-
-    if (search) {
-      params.push(`%${search}%`);
-      const idx = params.length;
-      conditions.push(
-        `(l.slug ILIKE $${idx} OR l.destination_url ILIKE $${idx} OR COALESCE(l.title, '') ILIKE $${idx})`
-      );
-    }
-
-    if (folderId === "none") {
-      conditions.push("l.folder_id IS NULL");
-    } else if (folderId) {
-      params.push(folderId);
-      conditions.push(`l.folder_id = $${params.length}`);
-    }
-
-    if (status === "active") {
-      conditions.push(
-        "l.is_active = TRUE AND (l.expires_at IS NULL OR l.expires_at > CURRENT_TIMESTAMP) AND (l.max_clicks IS NULL OR l.click_count < l.max_clicks)"
-      );
-    } else if (status === "paused") {
-      conditions.push("l.is_active = FALSE");
-    } else if (status === "expired") {
-      conditions.push("l.expires_at IS NOT NULL AND l.expires_at <= CURRENT_TIMESTAMP");
-    }
-
-    const rows = await query(
-      `SELECT l.id, l.user_id, l.folder_id, l.slug, l.destination_url, l.title,
-              l.is_active, (l.password_hash IS NOT NULL) AS is_password_protected,
-              l.expires_at, l.max_clicks, l.click_count,
-              l.ios_url, l.android_url, l.og_title, l.og_description, l.og_image,
-              l.qr_fg_color, l.qr_bg_color, l.qr_logo_url,
-              l.ab_test_url, l.ab_split_percent,
-              l.last_health_status, l.last_health_checked_at,
-              l.created_at, l.updated_at,
-              f.name AS folder_name, f.color AS folder_color
-       FROM links l
-       LEFT JOIN folders f ON f.id = l.folder_id
-       WHERE ${conditions.join(" AND ")}
-       ORDER BY l.created_at DESC`,
-      params
-    );
+    const rows = await getCachedUserLinks(resolved.user.id, {
+      search,
+      folderId,
+      status,
+    });
 
     const baseUrl = getBaseUrl(request);
     const links = rows.map((row) => ({
@@ -118,7 +80,7 @@ export async function POST(request) {
   const user = resolved?.user || null;
   const limits = getPlanLimits(user ? user.plan : "guest");
 
-  // Rate limiting via Redis (10/day for guests, higher for authenticated)
+  // Rate limiting (10/day for guests, higher for authenticated)
   const ip = extractClientIp(request);
   const rlIdentifier = user ? `create:user:${user.id}` : `create:guest:${ip}`;
   const rateLimit = await checkRateLimit(rlIdentifier, limits.linksPerDay, 86400);
@@ -271,7 +233,7 @@ export async function POST(request) {
       ]
     );
 
-    await invalidateLinkCache(inserted.slug, null, user?.id);
+    revalidateLinkTags(inserted.slug, null, user?.id);
 
     const baseUrl = getBaseUrl(request);
     return NextResponse.json(

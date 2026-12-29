@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  ArrowRight,
   Check,
   Copy,
   ExternalLink,
@@ -11,7 +10,6 @@ import {
   QrCode,
   ShieldCheck,
   SlidersHorizontal,
-  WandSparkles,
   AlertTriangle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -129,7 +127,7 @@ export function ShortenerWidget({ isAuthenticated: initialAuth = false }) {
                 Shorten URL
               </TabsTrigger>
               <TabsTrigger value="utm">
-                <WandSparkles className="size-3.5" />
+                <SlidersHorizontal className="size-3.5" />
                 UTM Builder
               </TabsTrigger>
             </TabsList>
@@ -170,7 +168,6 @@ export function ShortenerWidget({ isAuthenticated: initialAuth = false }) {
                     className="h-12 shrink-0 px-7"
                   >
                     {loading ? "Shortening..." : "Shorten"}
-                    {!loading && <ArrowRight className="size-4" />}
                   </Button>
                 </div>
               </div>

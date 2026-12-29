@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
+import { ToastProvider } from "@/components/ui/toast";
 import Navbar from "@/app/components/navbar";
 
 const geistSans = Geist({
@@ -15,7 +16,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata = {
-  title: "Sqrlnk — Shorten long links. Share clean.",
+  title: "Sqrlnk — Shorten links. Generate QR codes and Analytics.",
   description:
     "Full-stack URL shortener and dynamic QR code generator with custom slugs, link controls, and real click analytics.",
 };
@@ -29,14 +30,16 @@ export default function RootLayout({ children }) {
     >
       <body className="min-h-full bg-background font-sans text-foreground">
         <ThemeProvider>
-          <Suspense
-            fallback={
-              <header className="sticky top-0 z-40 h-16 w-full border-b border-border/70 bg-background/85 backdrop-blur-md" />
-            }
-          >
-            <Navbar />
-          </Suspense>
-          {children}
+          <ToastProvider>
+            <Suspense
+              fallback={
+                <header className="sticky top-0 z-40 h-16 w-full border-b border-border/70 bg-background/85 backdrop-blur-md" />
+              }
+            >
+              <Navbar />
+            </Suspense>
+            {children}
+          </ToastProvider>
         </ThemeProvider>
       </body>
     </html>
