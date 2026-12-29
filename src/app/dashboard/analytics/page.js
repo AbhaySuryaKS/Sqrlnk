@@ -83,7 +83,7 @@ export default function WorkspaceAnalyticsPage() {
             Analytics
           </h1>
           <p className="text-sm text-muted-foreground">
-            Live click activity recorded across all of your shared links.
+            Click activity across your shared links.
           </p>
         </div>
 
@@ -104,7 +104,7 @@ export default function WorkspaceAnalyticsPage() {
               </button>
             ))}
           </div>
-          <Button variant="outline" size="icon-sm" onClick={load} title="Refresh">
+          <Button variant="outline" size="icon-sm" className="elastic-pull" onClick={load} title="Refresh">
             <RefreshCw className="size-3.5" />
           </Button>
         </div>

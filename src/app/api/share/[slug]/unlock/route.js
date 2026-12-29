@@ -24,7 +24,7 @@ export async function POST(request, { params }) {
     const share = await queryOne(
       `SELECT id, slug, type, title, text_content,
               content_mode, code_language, is_read_only,
-              password_hash, burn_after_reading, is_encrypted,
+              password_hash, burn_after_reading, is_encrypted, max_views,
               total_size_bytes, file_count, view_count, expires_at, created_at
        FROM public_shares
        WHERE slug = $1`,
@@ -77,8 +77,13 @@ export async function POST(request, { params }) {
       [share.id]
     );
 
+    const newViewCount = (Number(share.view_count) || 0) + 1;
+    const hitViewLimit =
+      share.burn_after_reading ||
+      (share.max_views != null && newViewCount >= Number(share.max_views));
+
     let burned = false;
-    if (share.burn_after_reading) {
+    if (hitViewLimit) {
       if (files.length === 0) {
         await query(`DELETE FROM public_shares WHERE id = $1`, [share.id]);
         burned = true;
@@ -98,7 +103,7 @@ export async function POST(request, { params }) {
       accessToken: signShareAccessToken(share.id),
       share: {
         ...safeShare,
-        view_count: (Number(safeShare.view_count) || 0) + 1,
+        view_count: newViewCount,
       },
       files,
       analytics: { devices },

@@ -4,178 +4,55 @@ import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  Link2,
-  QrCode,
+  ArrowRightLeft,
   ChartNoAxesCombined,
-  Smartphone,
-  Tag,
-  Menu,
-  X,
-  ChevronDown,
   FileText,
   FolderOpen,
   Globe,
-  LayoutDashboard,
+  Link2,
   LogOut,
+  Menu,
+  QrCode,
   Settings,
+  Smartphone,
+  UserCircle,
+  X,
 } from "lucide-react";
-
-import {
-  NavigationMenu,
-  NavigationMenuContent,
-  NavigationMenuItem,
-  NavigationMenuLink,
-  NavigationMenuList,
-  NavigationMenuTrigger,
-} from "@/components/ui/navigation-menu";
 import { BrandLogo } from "@/components/brand-logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth/client";
 
-const products = [
-  {
-    title: "URL Shortener",
-    description: "Turn long URLs into clean, shareable links.",
-    href: "/",
-    icon: Link2,
-  },
-  {
-    title: "QR Generator",
-    description: "Create customizable PNG & SVG QR codes.",
-    href: "/qr",
-    icon: QrCode,
-  },
-  {
-    title: "Link Preview",
-    description: "Inspect destinations before redirecting (/slug+).",
-    href: "/preview",
-    icon: Globe,
-  },
-  {
-    title: "Public Share",
-    description: "Share text (50k chars) & files (up to 15 MB zip).",
-    href: "/share",
-    icon: FileText,
-  },
-];
-
-const solutions = [
-  {
-    title: "Link Analytics",
-    description: "Real clicks, referrers, devices, and OS.",
-    href: "/dashboard/analytics",
-    icon: ChartNoAxesCombined,
-  },
-  {
-    title: "UTM Builder",
-    description: "Build trackable campaign URLs.",
-    href: "/utm-builder",
-    icon: Tag,
-  },
-  {
-    title: "Smart Routing",
-    description: "Route visitors based on device or region.",
-    href: "/smart-routing",
-    icon: Smartphone,
-  },
-];
-
-const workspaceItems = [
+const authNavItems = [
   { href: "/dashboard", label: "Links", icon: Link2, exact: true },
   { href: "/dashboard/analytics", label: "Analytics", icon: ChartNoAxesCombined },
   { href: "/dashboard/folders", label: "Folders", icon: FolderOpen },
   { href: "/dashboard/qr", label: "QR Generator", icon: QrCode },
   { href: "/dashboard/shares", label: "Shares", icon: FileText },
+  { href: "/room", label: "Drop Room", icon: ArrowRightLeft },
+  { href: "/preview", label: "Link Preview", icon: Globe },
   { href: "/dashboard/settings", label: "Settings", icon: Settings },
 ];
 
-function MenuList({ items }) {
-  return (
-    <ul className="w-[320px] space-y-1 p-2">
-      {items.map((item) => {
-        const Icon = item.icon;
-        return (
-          <li key={item.title}>
-            <NavigationMenuLink
-              render={<Link href={item.href} />}
-              className="group flex items-start gap-3 rounded-lg p-2.5 transition-colors hover:bg-accent"
-            >
-              <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-muted/40 text-muted-foreground transition-colors group-hover:border-primary/35 group-hover:bg-primary/10 group-hover:text-primary">
-                <Icon size={17} strokeWidth={1.8} />
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-medium leading-none text-foreground">
-                  {item.title}
-                </p>
-                <p className="mt-1.5 text-xs leading-snug text-muted-foreground">
-                  {item.description}
-                </p>
-              </div>
-            </NavigationMenuLink>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
+const guestProducts = [
+  { href: "/", label: "Link Shortener", icon: Link2, exact: true },
+  { href: "/qr", label: "QR Generator", icon: QrCode },
+  { href: "/share", label: "Public Share", icon: FileText },
+  { href: "/preview", label: "Link Preview", icon: Globe },
+  { href: "/smart-routing", label: "Smart Routing", icon: Smartphone },
+];
 
-function MobileSection({ title, items, open, onToggle, onNavigate }) {
-  return (
-    <div className="border-b border-border/60">
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={open}
-        className="flex w-full items-center justify-between py-3.5 text-sm font-medium text-foreground"
-      >
-        {title}
-        <ChevronDown
-          size={16}
-          className={`text-muted-foreground transition-transform duration-200 ${
-            open ? "rotate-180" : ""
-          }`}
-        />
-      </button>
-
-      <div
-        className={`grid transition-all duration-200 ease-out ${
-          open ? "grid-rows-[1fr] pb-2 opacity-100" : "grid-rows-[0fr] opacity-0"
-        }`}
-      >
-        <div className="overflow-hidden">
-          {items.map((item) => {
-            const Icon = item.icon;
-            return (
-              <Link
-                key={item.title}
-                href={item.href}
-                onClick={onNavigate}
-                className="flex items-center gap-3 px-2 py-2.5 transition-colors hover:bg-accent"
-              >
-                <Icon size={16} className="shrink-0 text-muted-foreground" />
-                <div>
-                  <p className="text-sm font-medium text-foreground">
-                    {item.title}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {item.description}
-                  </p>
-                </div>
-              </Link>
-            );
-          })}
-        </div>
-      </div>
-    </div>
-  );
-}
+const guestSolutions = [
+  { href: "/signup", label: "Drop Room", icon: ArrowRightLeft },
+  { href: "/signup", label: "Click Analytics", icon: ChartNoAxesCombined },
+  { href: "/signup", label: "Folders & Bundles", icon: FolderOpen },
+  { href: "/signup", label: "Bio Link Page", icon: UserCircle },
+];
 
 export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [activeSection, setActiveSection] = useState("");
   const [user, setUser] = useState(null);
   const headerRef = useRef(null);
 
@@ -196,7 +73,6 @@ export default function Navbar() {
     const onResize = () => {
       if (window.innerWidth >= 768) {
         setMobileOpen(false);
-        setActiveSection("");
       }
     };
     window.addEventListener("resize", onResize);
@@ -208,13 +84,11 @@ export default function Navbar() {
     const onPointerDown = (e) => {
       if (headerRef.current && !headerRef.current.contains(e.target)) {
         setMobileOpen(false);
-        setActiveSection("");
       }
     };
     const onKeyDown = (e) => {
       if (e.key === "Escape") {
         setMobileOpen(false);
-        setActiveSection("");
       }
     };
     document.addEventListener("pointerdown", onPointerDown);
@@ -227,11 +101,6 @@ export default function Navbar() {
 
   const closeMobile = () => {
     setMobileOpen(false);
-    setActiveSection("");
-  };
-
-  const toggleSection = (section) => {
-    setActiveSection((current) => (current === section ? "" : section));
   };
 
   const handleSignOut = async () => {
@@ -246,119 +115,261 @@ export default function Navbar() {
     router.refresh();
   };
 
-  // Hide global marketing navbar on bio pages for a clean profile look
   if (pathname?.startsWith("/bio/")) {
     return null;
   }
 
-  const isFullWidth =
-    pathname?.startsWith("/dashboard") || pathname?.startsWith("/share");
+  const initials = (user?.name || user?.email || "U")
+    .slice(0, 2)
+    .toUpperCase();
 
   return (
-    <header
-      ref={headerRef}
-      className="sticky top-0 z-40 w-full border-b border-border/70 bg-background/85 backdrop-blur-md"
-    >
-      <div
-        className={`flex h-16 items-center justify-between px-4 sm:px-6 ${
-          isFullWidth ? "w-full" : "mx-auto max-w-6xl"
-        }`}
+    <>
+      {/* Mobile Top Navbar */}
+      <header
+        ref={headerRef}
+        className="sticky top-0 z-40 w-full border-b border-border/70 bg-background/85 backdrop-blur-md md:hidden"
       >
-        <BrandLogo href={user ? "/dashboard" : "/"} onClick={closeMobile} />
+        <div className="flex h-16 items-center justify-between gap-4 px-4 sm:px-6">
+          <BrandLogo href={user ? "/dashboard" : "/"} onClick={closeMobile} />
 
-        <NavigationMenu className="hidden md:flex">
-          <NavigationMenuList className="gap-0.5">
-            <NavigationMenuItem>
-              <NavigationMenuTrigger className="h-9 bg-transparent px-3 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground">
-                Products
-              </NavigationMenuTrigger>
-              <NavigationMenuContent>
-                <MenuList items={products} />
-              </NavigationMenuContent>
-            </NavigationMenuItem>
-
-            <NavigationMenuItem>
-              <NavigationMenuTrigger className="h-9 bg-transparent px-3 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground">
-                Solutions
-              </NavigationMenuTrigger>
-              <NavigationMenuContent>
-                <MenuList items={solutions} />
-              </NavigationMenuContent>
-            </NavigationMenuItem>
-          </NavigationMenuList>
-        </NavigationMenu>
-
-        <div className="hidden items-center gap-2 md:flex">
-          <ThemeToggle />
-
-          {user ? (
-            <>
-              <Button variant="outline" size="sm" render={<Link href="/dashboard" />}>
-                <LayoutDashboard className="size-3.5" />
-                Dashboard
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                onClick={handleSignOut}
-                title="Sign out"
-                aria-label="Sign out"
-              >
-                <LogOut className="size-4" />
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button variant="ghost" size="sm" render={<Link href="/login" />}>
-                Sign in
-              </Button>
-              <Button size="sm" render={<Link href="/signup" />}>
-                Get started
-              </Button>
-            </>
-          )}
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <button
+              type="button"
+              onClick={() => setMobileOpen((prev) => !prev)}
+              aria-label={mobileOpen ? "Close menu" : "Open menu"}
+              aria-expanded={mobileOpen}
+              className="flex size-9 items-center justify-center rounded-lg border border-border/70 text-foreground transition-colors hover:bg-accent"
+            >
+              {mobileOpen ? <X size={18} /> : <Menu size={18} />}
+            </button>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2 md:hidden">
-          <ThemeToggle />
-          <button
-            type="button"
-            onClick={() => setMobileOpen((prev) => !prev)}
-            aria-label={mobileOpen ? "Close menu" : "Open menu"}
-            aria-expanded={mobileOpen}
-            className="flex size-9 items-center justify-center rounded-lg border border-border/70 text-foreground transition-colors hover:bg-accent"
-          >
-            {mobileOpen ? <X size={18} /> : <Menu size={18} />}
-          </button>
-        </div>
-      </div>
+        {mobileOpen && (
+          <div className="animate-menu-from-button max-h-[calc(100dvh-64px)] overflow-y-auto border-t border-border/60 bg-background">
+            <div className="mx-auto max-w-6xl px-4 pt-2 pb-5">
+              {user ? (
+                <div className="border-b border-border/60 py-3">
+                  <div className="space-y-1">
+                    {authNavItems.map((item) => {
+                      const Icon = item.icon;
+                      const active = item.exact
+                        ? pathname === item.href
+                        : pathname?.startsWith(item.href);
+                      return (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          onClick={closeMobile}
+                          className={`flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors ${
+                            active
+                              ? "bg-primary text-primary-foreground shadow-xs"
+                              : "text-foreground hover:bg-accent"
+                          }`}
+                        >
+                          <Icon className="size-4 shrink-0" />
+                          <span>{item.label}</span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-4 border-b border-border/60 py-3">
+                  <div className="space-y-1">
+                    <p className="px-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Products
+                    </p>
+                    {guestProducts.map((item) => {
+                      const Icon = item.icon;
+                      const active =
+                        item.href !== "/signup" &&
+                        (item.exact
+                          ? pathname === item.href
+                          : pathname?.startsWith(item.href));
+                      return (
+                        <Link
+                          key={item.label}
+                          href={item.href}
+                          onClick={closeMobile}
+                          className={`flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors ${
+                            active
+                              ? "bg-primary text-primary-foreground shadow-xs"
+                              : "text-foreground hover:bg-accent"
+                          }`}
+                        >
+                          <Icon className="size-4 shrink-0" />
+                          <span>{item.label}</span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                  <div className="space-y-1">
+                    <p className="px-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Solutions
+                    </p>
+                    {guestSolutions.map((item) => {
+                      const Icon = item.icon;
+                      const active =
+                        item.href !== "/signup" &&
+                        pathname?.startsWith(item.href);
+                      return (
+                        <Link
+                          key={item.label}
+                          href={item.href}
+                          onClick={closeMobile}
+                          className={`flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors ${
+                            active
+                              ? "bg-primary text-primary-foreground shadow-xs"
+                              : "text-foreground hover:bg-accent"
+                          }`}
+                        >
+                          <Icon className="size-4 shrink-0" />
+                          <span>{item.label}</span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
-      {mobileOpen && (
-        <div className="max-h-[calc(100dvh-64px)] overflow-y-auto border-t border-border/60 bg-background md:hidden">
-          <div className="mx-auto max-w-6xl px-4 pt-2 pb-5">
-            {user && (
-              <div className="border-b border-border/60 py-3">
-                <p className="px-2 pb-2 text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
-                  Workspace
-                </p>
+              <div className="mt-4 grid grid-cols-2 gap-2.5">
+                {user ? (
+                  <>
+                    <Button
+                      variant="outline"
+                      className="w-full"
+                      render={<Link href="/dashboard" onClick={closeMobile} />}
+                    >
+                      Dashboard
+                    </Button>
+                    <Button variant="default" className="w-full" onClick={handleSignOut}>
+                      Sign out
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <Button
+                      variant="outline"
+                      className="w-full"
+                      render={<Link href="/login" onClick={closeMobile} />}
+                    >
+                      Sign in
+                    </Button>
+                    <Button
+                      className="w-full"
+                      render={<Link href="/signup" onClick={closeMobile} />}
+                    >
+                      Get started
+                    </Button>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </header>
+
+      {/* Desktop Left Sidebar */}
+      <aside className="hidden w-64 shrink-0 flex-col justify-between border-r border-border/80 bg-sidebar/90 p-4 backdrop-blur-sm md:sticky md:top-0 md:flex md:h-screen">
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div className="flex items-center justify-between gap-2 pb-4">
+            <BrandLogo href={user ? "/dashboard" : "/"} onClick={closeMobile} />
+            <ThemeToggle />
+          </div>
+
+          <nav className="flex-1 space-y-1 overflow-y-auto pr-1">
+            {user ? (
+              authNavItems.map((item) => {
+                const Icon = item.icon;
+                const active = item.exact
+                  ? pathname === item.href
+                  : pathname?.startsWith(item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={`group flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-all ${
+                      active
+                        ? "bg-sidebar-primary text-sidebar-primary-foreground shadow-sm shadow-primary/25"
+                        : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                    }`}
+                  >
+                    <Icon
+                      className={`size-4 shrink-0 transition-transform duration-150 ${
+                        active
+                          ? ""
+                          : "text-muted-foreground group-hover:scale-105 group-hover:text-sidebar-accent-foreground"
+                      }`}
+                    />
+                    <span>{item.label}</span>
+                  </Link>
+                );
+              })
+            ) : (
+              <div className="space-y-5">
                 <div className="space-y-1">
-                  {workspaceItems.map((item) => {
+                  <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Products
+                  </p>
+                  {guestProducts.map((item) => {
                     const Icon = item.icon;
-                    const active = item.exact
-                      ? pathname === item.href
-                      : pathname?.startsWith(item.href);
+                    const active =
+                      item.href !== "/signup" &&
+                      (item.exact
+                        ? pathname === item.href
+                        : pathname?.startsWith(item.href));
                     return (
                       <Link
-                        key={item.href}
+                        key={item.label}
                         href={item.href}
-                        onClick={closeMobile}
-                        className={`flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors ${
+                        className={`group flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-all ${
                           active
-                            ? "bg-primary text-primary-foreground shadow-xs"
-                            : "text-foreground hover:bg-accent"
+                            ? "bg-sidebar-primary text-sidebar-primary-foreground shadow-sm shadow-primary/25"
+                            : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
                         }`}
                       >
-                        <Icon className="size-4 shrink-0" />
+                        <Icon
+                          className={`size-4 shrink-0 transition-transform duration-150 ${
+                            active
+                              ? ""
+                              : "text-muted-foreground group-hover:scale-105 group-hover:text-sidebar-accent-foreground"
+                          }`}
+                        />
+                        <span>{item.label}</span>
+                      </Link>
+                    );
+                  })}
+                </div>
+
+                <div className="space-y-1">
+                  <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Solutions
+                  </p>
+                  {guestSolutions.map((item) => {
+                    const Icon = item.icon;
+                    const active =
+                      item.href !== "/signup" &&
+                      pathname?.startsWith(item.href);
+                    return (
+                      <Link
+                        key={item.label}
+                        href={item.href}
+                        className={`group flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-all ${
+                          active
+                            ? "bg-sidebar-primary text-sidebar-primary-foreground shadow-sm shadow-primary/25"
+                            : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                        }`}
+                      >
+                        <Icon
+                          className={`size-4 shrink-0 transition-transform duration-150 ${
+                            active
+                              ? ""
+                              : "text-muted-foreground group-hover:scale-105 group-hover:text-sidebar-accent-foreground"
+                          }`}
+                        />
                         <span>{item.label}</span>
                       </Link>
                     );
@@ -366,57 +377,47 @@ export default function Navbar() {
                 </div>
               </div>
             )}
-
-            <MobileSection
-              title="Products"
-              items={products}
-              open={activeSection === "Products"}
-              onToggle={() => toggleSection("Products")}
-              onNavigate={closeMobile}
-            />
-            <MobileSection
-              title="Solutions"
-              items={solutions}
-              open={activeSection === "Solutions"}
-              onToggle={() => toggleSection("Solutions")}
-              onNavigate={closeMobile}
-            />
-
-            <div className="mt-4 grid grid-cols-2 gap-2.5">
-              {user ? (
-                <>
-                  <Button
-                    variant="outline"
-                    className="w-full"
-                    render={<Link href="/dashboard" onClick={closeMobile} />}
-                  >
-                    Dashboard
-                  </Button>
-                  <Button variant="default" className="w-full" onClick={handleSignOut}>
-                    Sign out
-                  </Button>
-                </>
-              ) : (
-                <>
-                  <Button
-                    variant="outline"
-                    className="w-full"
-                    render={<Link href="/login" onClick={closeMobile} />}
-                  >
-                    Sign in
-                  </Button>
-                  <Button
-                    className="w-full"
-                    render={<Link href="/signup" onClick={closeMobile} />}
-                  >
-                    Get started
-                  </Button>
-                </>
-              )}
-            </div>
-          </div>
+          </nav>
         </div>
-      )}
-    </header>
+
+        <div className="space-y-3 border-t border-sidebar-border/80 pt-4">
+          {user ? (
+            <>
+              <div className="flex items-center gap-3 rounded-xl border border-border/60 bg-card/70 p-2.5 shadow-2xs">
+                <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-xs font-bold text-primary">
+                  {initials}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold leading-tight text-foreground">
+                    {user.name || user.email}
+                  </p>
+                  <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                    {user.email}
+                  </p>
+                </div>
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-8 w-full justify-start gap-2 px-2.5 text-xs text-muted-foreground hover:text-foreground"
+                onClick={handleSignOut}
+              >
+                <LogOut className="size-3.5" />
+                Sign out
+              </Button>
+            </>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              <Button variant="outline" size="sm" render={<Link href="/login" />}>
+                Sign in
+              </Button>
+              <Button size="sm" render={<Link href="/signup" />}>
+                Get started
+              </Button>
+            </div>
+          )}
+        </div>
+      </aside>
+    </>
   );
 }

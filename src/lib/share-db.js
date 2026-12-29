@@ -11,6 +11,7 @@ export async function ensureShareTables() {
     CREATE TABLE IF NOT EXISTS public_shares (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+      folder_id UUID REFERENCES folders(id) ON DELETE SET NULL,
       slug VARCHAR(32) UNIQUE NOT NULL,
       type VARCHAR(16) NOT NULL,
       title VARCHAR(160),
@@ -24,6 +25,7 @@ export async function ensureShareTables() {
       total_size_bytes INTEGER NOT NULL DEFAULT 0,
       file_count INTEGER NOT NULL DEFAULT 0,
       view_count INTEGER NOT NULL DEFAULT 0,
+      max_views INTEGER,
       expires_at TIMESTAMPTZ,
       created_at TIMESTAMPTZ NOT NULL DEFAULT now()
     )
@@ -33,12 +35,14 @@ export async function ensureShareTables() {
   await query(`
     ALTER TABLE public_shares
     ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+    ADD COLUMN IF NOT EXISTS folder_id UUID REFERENCES folders(id) ON DELETE SET NULL,
     ADD COLUMN IF NOT EXISTS content_mode VARCHAR(16) NOT NULL DEFAULT 'plain',
     ADD COLUMN IF NOT EXISTS code_language VARCHAR(32),
     ADD COLUMN IF NOT EXISTS is_read_only BOOLEAN NOT NULL DEFAULT TRUE,
     ADD COLUMN IF NOT EXISTS password_hash VARCHAR(255),
     ADD COLUMN IF NOT EXISTS burn_after_reading BOOLEAN NOT NULL DEFAULT FALSE,
-    ADD COLUMN IF NOT EXISTS is_encrypted BOOLEAN NOT NULL DEFAULT FALSE
+    ADD COLUMN IF NOT EXISTS is_encrypted BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS max_views INTEGER
   `);
 
   await query(`

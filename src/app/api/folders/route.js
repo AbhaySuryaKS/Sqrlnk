@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import crypto from "crypto";
 import { isDatabaseConfigured, query, queryOne } from "@/db";
 import { resolveRequestUser } from "@/lib/auth/server";
 import { createFolderSchema, getPlanLimits } from "@/lib/validators";
@@ -83,6 +84,36 @@ export async function PATCH(request) {
     if (!id) {
       return NextResponse.json({ error: "Folder ID is required." }, { status: 400 });
     }
+
+    if (body?.is_public !== undefined && body?.name === undefined) {
+      const existing = await queryOne(
+        `SELECT id, name, bundle_slug FROM folders WHERE id = $1 AND user_id = $2`,
+        [id, resolved.user.id]
+      );
+      if (!existing) {
+        return NextResponse.json({ error: "Folder not found." }, { status: 404 });
+      }
+      const nextPublic = Boolean(body.is_public);
+      const slugBase = String(existing.name || "bundle")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 32) || "bundle";
+      const nextSlug =
+        existing.bundle_slug ||
+        `${slugBase}-${crypto.randomBytes(2).toString("hex")}`;
+
+      const updated = await queryOne(
+        `UPDATE folders
+         SET is_public = $1, bundle_slug = $2
+         WHERE id = $3 AND user_id = $4
+         RETURNING id, name, color, is_public, bundle_slug, created_at`,
+        [nextPublic, nextSlug, id, resolved.user.id]
+      );
+      revalidateFolderTags(resolved.user.id);
+      return NextResponse.json({ folder: updated });
+    }
+
     const parsed = createFolderSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(

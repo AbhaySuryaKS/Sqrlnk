@@ -19,6 +19,7 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { QrCodeDisplay } from "@/components/qr-studio";
+import { UtmBuilderPanel } from "@/components/utm-builder-panel";
 
 const EMPTY_FORM = {
   destination_url: "",
@@ -26,6 +27,8 @@ const EMPTY_FORM = {
   title: "",
   folder_id: "",
   is_active: true,
+  preview_first: false,
+  starts_at: "",
   expires_at: "",
   max_clicks: "",
   password: "",
@@ -60,6 +63,8 @@ function buildInitialForm(link) {
     title: link.title || "",
     folder_id: link.folder_id || "",
     is_active: link.is_active !== false,
+    preview_first: Boolean(link.preview_first),
+    starts_at: toDateTimeLocal(link.starts_at),
     expires_at: toDateTimeLocal(link.expires_at),
     max_clicks: link.max_clicks ?? "",
     password: "",
@@ -105,6 +110,7 @@ function LinkEditorForm({ onOpenChange, link, folders, onSaved }) {
   const [tab, setTab] = useState("general");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [duplicateLink, setDuplicateLink] = useState(null);
 
   const setField = (key, value) =>
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -123,9 +129,9 @@ function LinkEditorForm({ onOpenChange, link, folders, onSaved }) {
     reader.readAsDataURL(file);
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const submitLink = async (force = false) => {
     setError("");
+    setDuplicateLink(null);
     setLoading(true);
     try {
       const payload = {
@@ -133,8 +139,10 @@ function LinkEditorForm({ onOpenChange, link, folders, onSaved }) {
         slug: form.slug.trim() || null,
         title: form.title.trim() || null,
         folder_id: form.folder_id || null,
+        starts_at: form.starts_at ? new Date(form.starts_at).toISOString() : null,
         expires_at: form.expires_at ? new Date(form.expires_at).toISOString() : null,
         max_clicks: form.max_clicks === "" ? null : Number(form.max_clicks),
+        preview_first: Boolean(form.preview_first),
         ios_url: form.ios_url.trim() || null,
         android_url: form.android_url.trim() || null,
         ab_test_url: form.ab_test_url.trim() || null,
@@ -145,6 +153,7 @@ function LinkEditorForm({ onOpenChange, link, folders, onSaved }) {
         qr_fg_color: form.qr_fg_color || "#000000",
         qr_bg_color: form.qr_bg_color || "#ffffff",
         qr_logo_url: form.qr_logo_url || null,
+        force,
       };
 
       if (isEditing) {
@@ -163,6 +172,10 @@ function LinkEditorForm({ onOpenChange, link, folders, onSaved }) {
         body: JSON.stringify(payload),
       });
       const data = await res.json();
+      if (res.status === 409 && data.duplicate && data.existingLink) {
+        setDuplicateLink(data.existingLink);
+        return;
+      }
       if (!res.ok) {
         setError(data.error || "Could not save link.");
         return;
@@ -175,6 +188,11 @@ function LinkEditorForm({ onOpenChange, link, folders, onSaved }) {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    await submitLink(false);
   };
 
   return (
@@ -194,12 +212,47 @@ function LinkEditorForm({ onOpenChange, link, folders, onSaved }) {
           </Alert>
         )}
 
+        {duplicateLink && (
+          <Alert className="mb-4">
+            <AlertDescription className="space-y-2">
+              <p className="text-xs font-medium">
+                You already have a short link for this URL:{" "}
+                <span className="font-mono font-semibold text-primary">
+                  {duplicateLink.short_url}
+                </span>
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={async () => {
+                    await navigator.clipboard.writeText(duplicateLink.short_url);
+                    onOpenChange(false);
+                  }}
+                >
+                  Copy existing link
+                </Button>
+                <Button
+                  type="button"
+                  size="xs"
+                  onClick={() => submitLink(true)}
+                  disabled={loading}
+                >
+                  Create anyway
+                </Button>
+              </div>
+            </AlertDescription>
+          </Alert>
+        )}
+
         <form onSubmit={handleSubmit} className="space-y-4">
           <Tabs value={tab} onValueChange={setTab}>
             <TabsList className="w-full flex-wrap">
               <TabsTrigger value="general">General</TabsTrigger>
               <TabsTrigger value="rules">Access Rules</TabsTrigger>
               <TabsTrigger value="routing">Routing & OG</TabsTrigger>
+              <TabsTrigger value="utm">UTM</TabsTrigger>
               <TabsTrigger value="qr">QR Style</TabsTrigger>
             </TabsList>
 
@@ -275,7 +328,16 @@ function LinkEditorForm({ onOpenChange, link, folders, onSaved }) {
             </TabsContent>
 
             <TabsContent value="rules" className="space-y-4 pt-3">
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="le-start">Start Date (optional)</Label>
+                  <Input
+                    id="le-start"
+                    type="datetime-local"
+                    value={form.starts_at}
+                    onChange={(e) => setField("starts_at", e.target.value)}
+                  />
+                </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="le-exp">Expiration Date</Label>
                   <Input
@@ -296,6 +358,34 @@ function LinkEditorForm({ onOpenChange, link, folders, onSaved }) {
                     onChange={(e) => setField("max_clicks", e.target.value)}
                   />
                 </div>
+              </div>
+
+              <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2.5">
+                <div>
+                  <p className="text-xs font-semibold">One-Time / Self-Destruct Link</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    Works once (1 click) and then disables itself automatically
+                  </p>
+                </div>
+                <Switch
+                  checked={Number(form.max_clicks) === 1}
+                  onCheckedChange={(checked) =>
+                    setField("max_clicks", checked ? "1" : "")
+                  }
+                />
+              </div>
+
+              <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2.5">
+                <div>
+                  <p className="text-xs font-semibold">Preview-First Mode</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    Show destination URL &amp; safety check before redirecting
+                  </p>
+                </div>
+                <Switch
+                  checked={Boolean(form.preview_first)}
+                  onCheckedChange={(checked) => setField("preview_first", checked)}
+                />
               </div>
 
               <div className="space-y-1.5">
@@ -406,6 +496,19 @@ function LinkEditorForm({ onOpenChange, link, folders, onSaved }) {
                   />
                 </div>
               </div>
+            </TabsContent>
+
+            <TabsContent value="utm" className="pt-3">
+              <UtmBuilderPanel
+                key={form.destination_url || "utm-empty"}
+                compact
+                initialUrl={form.destination_url}
+                useLabel="Apply URL"
+                onUseUrl={(builtUrl) => {
+                  setField("destination_url", builtUrl);
+                  setTab("general");
+                }}
+              />
             </TabsContent>
 
             <TabsContent value="qr" className="pt-3">

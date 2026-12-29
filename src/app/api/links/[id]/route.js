@@ -140,6 +140,7 @@ export async function PATCH(request, { params }) {
     if (input.destination_url !== undefined) setField("destination_url", input.destination_url);
     if (input.title !== undefined) setField("title", input.title || null);
     if (input.is_active !== undefined) setField("is_active", Boolean(input.is_active));
+    if (input.preview_first !== undefined) setField("preview_first", Boolean(input.preview_first));
 
     if (input.folder_id !== undefined) {
       if (!input.folder_id) {
@@ -153,6 +154,18 @@ export async function PATCH(request, { params }) {
           return NextResponse.json({ error: "Folder not found." }, { status: 400 });
         }
         setField("folder_id", input.folder_id);
+      }
+    }
+
+    if (input.starts_at !== undefined) {
+      if (!input.starts_at) {
+        setField("starts_at", null);
+      } else {
+        const sd = new Date(input.starts_at);
+        if (Number.isNaN(sd.getTime())) {
+          return NextResponse.json({ error: "Invalid start date." }, { status: 400 });
+        }
+        setField("starts_at", sd.toISOString());
       }
     }
 
@@ -197,9 +210,9 @@ export async function PATCH(request, { params }) {
       `UPDATE links
        SET ${updates.join(", ")}
        WHERE id = $${values.length - 1} AND user_id = $${values.length}
-       RETURNING id, user_id, folder_id, slug, destination_url, title, is_active,
+       RETURNING id, user_id, folder_id, slug, destination_url, title, is_active, preview_first,
                  (password_hash IS NOT NULL) AS is_password_protected,
-                 expires_at, max_clicks, click_count,
+                 starts_at, expires_at, max_clicks, click_count,
                  ios_url, android_url, og_title, og_description, og_image,
                  qr_fg_color, qr_bg_color, qr_logo_url,
                  ab_test_url, ab_split_percent,

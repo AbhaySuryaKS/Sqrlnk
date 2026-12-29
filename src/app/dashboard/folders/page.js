@@ -1,19 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { FolderOpen, Plus, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { ExternalLink, FolderOpen, Globe, Plus, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { HoldToDeleteButton } from "@/components/ui/hold-to-delete-button";
 import { useToast } from "@/components/ui/toast";
 import { formatNumber } from "@/lib/validators";
 
@@ -33,8 +27,6 @@ export default function FoldersPage() {
   const [color, setColor] = useState("#18181b");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [folderToDelete, setFolderToDelete] = useState(null);
-  const [deleting, setDeleting] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -94,11 +86,29 @@ export default function FoldersPage() {
     }
   };
 
-  const confirmDelete = async () => {
-    if (!folderToDelete) return;
-    setDeleting(true);
+  const toggleBundle = async (folder) => {
     try {
-      const res = await fetch(`/api/folders?id=${folderToDelete.id}`, {
+      const res = await fetch("/api/folders", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: folder.id, is_public: !folder.is_public }),
+      });
+      if (res.ok) {
+        toast.success(
+          !folder.is_public
+            ? `Public bundle enabled for "${folder.name}".`
+            : `Bundle made private.`
+        );
+        load();
+      }
+    } catch {
+      toast.error("Could not update bundle setting.");
+    }
+  };
+
+  const handleHoldDelete = async (folder) => {
+    try {
+      const res = await fetch(`/api/folders?id=${folder.id}`, {
         method: "DELETE",
       });
       if (!res.ok) {
@@ -106,23 +116,32 @@ export default function FoldersPage() {
         toast.error(json.error || "Could not delete folder.");
         return;
       }
-      toast.success(`Deleted folder "${folderToDelete.name}".`);
-      setFolderToDelete(null);
+      toast.success(`Deleted folder "${folder.name}".`);
       load();
     } catch {
       toast.error("Network error while deleting folder.");
-    } finally {
-      setDeleting(false);
     }
   };
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Folders</h1>
-        <p className="text-sm text-muted-foreground">
-          Organize links into color-coded folders with real counts.
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Folders</h1>
+          <p className="text-sm text-muted-foreground">
+            Organize your links into folders.
+          </p>
+        </div>
+        <Button
+          variant="outline"
+          size="icon-sm"
+          className="elastic-pull"
+          onClick={load}
+          title="Refresh"
+          aria-label="Refresh folders"
+        >
+          <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
+        </Button>
       </div>
 
       <form
@@ -165,7 +184,7 @@ export default function FoldersPage() {
           </div>
         </div>
 
-        <Button type="submit" disabled={saving}>
+        <Button type="submit" loading={saving}>
           <Plus className="size-3.5" />
           {saving ? "Creating..." : "Create"}
         </Button>
@@ -194,7 +213,7 @@ export default function FoldersPage() {
           No folders created yet.
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="animate-skeleton-handoff grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {folders.map((folder) => (
             <div
               key={folder.id}
@@ -212,62 +231,46 @@ export default function FoldersPage() {
                     {folder.name}
                   </h2>
                 </div>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  onClick={() => setFolderToDelete(folder)}
-                  aria-label={`Delete folder ${folder.name}`}
-                >
-                  <Trash2 className="size-3.5 text-destructive" />
-                </Button>
+                <HoldToDeleteButton
+                  compact
+                  label={`Hold to delete ${folder.name}`}
+                  onConfirm={() => handleHoldDelete(folder)}
+                />
               </div>
 
               <div className="mt-5 flex items-center justify-between border-t border-border pt-3 text-xs text-muted-foreground">
-                <span>{formatNumber(folder.link_count)} links</span>
-                <span>{formatNumber(folder.total_clicks)} clicks</span>
+                <span>
+                  {formatNumber(folder.link_count)} links · {formatNumber(folder.total_clicks)} clicks
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => toggleBundle(folder)}
+                    className={`inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
+                      folder.is_public
+                        ? "bg-primary/10 text-primary"
+                        : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                    }`}
+                  >
+                    <Globe className="size-3" />
+                    {folder.is_public ? "Public" : "Share"}
+                  </button>
+                  {folder.is_public && folder.bundle_slug && (
+                    <Link
+                      href={`/bundle/${folder.bundle_slug}`}
+                      target="_blank"
+                      className="inline-flex items-center text-primary hover:underline"
+                      title="Open public bundle"
+                    >
+                      <ExternalLink className="size-3" />
+                    </Link>
+                  )}
+                </div>
               </div>
             </div>
           ))}
         </div>
       )}
-
-      <Dialog
-        open={Boolean(folderToDelete)}
-        onOpenChange={(open) => {
-          if (!open && !deleting) setFolderToDelete(null);
-        }}
-      >
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Delete folder</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to delete{" "}
-              <span className="font-semibold text-foreground">
-                {folderToDelete?.name}
-              </span>
-              ? Links inside will become unfiled.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setFolderToDelete(null)}
-              disabled={deleting}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              onClick={confirmDelete}
-              disabled={deleting}
-            >
-              {deleting ? "Deleting..." : "Delete folder"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

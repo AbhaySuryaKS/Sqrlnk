@@ -26,6 +26,8 @@ CREATE TABLE IF NOT EXISTS folders (
   user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   name VARCHAR(100) NOT NULL,
   color VARCHAR(7) DEFAULT '#18181b',
+  is_public BOOLEAN NOT NULL DEFAULT FALSE,
+  bundle_slug VARCHAR(64) UNIQUE,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -86,6 +88,7 @@ CREATE TABLE IF NOT EXISTS public_shares (
   total_size_bytes INTEGER NOT NULL DEFAULT 0,
   file_count INTEGER NOT NULL DEFAULT 0,
   view_count INTEGER NOT NULL DEFAULT 0,
+  max_views INTEGER,
   expires_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -112,6 +115,39 @@ CREATE TABLE IF NOT EXISTS public_share_views (
   country VARCHAR(2)
 );
 
+-- UTM Presets
+CREATE TABLE IF NOT EXISTS utm_presets (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name VARCHAR(80) NOT NULL,
+  utm_source VARCHAR(120),
+  utm_medium VARCHAR(120),
+  utm_campaign VARCHAR(120),
+  utm_term VARCHAR(120),
+  utm_content VARCHAR(120),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Two-Way Drop Rooms
+CREATE TABLE IF NOT EXISTS drop_rooms (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  code VARCHAR(24) UNIQUE NOT NULL,
+  expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS drop_room_items (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  room_id UUID NOT NULL REFERENCES drop_rooms(id) ON DELETE CASCADE,
+  kind VARCHAR(16) NOT NULL,
+  text_content TEXT,
+  filename VARCHAR(255),
+  mime_type VARCHAR(128),
+  size_bytes INTEGER NOT NULL DEFAULT 0,
+  content BYTEA,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- Links
 CREATE TABLE IF NOT EXISTS links (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -122,7 +158,9 @@ CREATE TABLE IF NOT EXISTS links (
   destination_url TEXT NOT NULL,
   title VARCHAR(255),
   is_active BOOLEAN DEFAULT TRUE,
+  preview_first BOOLEAN NOT NULL DEFAULT FALSE,
   password_hash VARCHAR(255),
+  starts_at TIMESTAMP WITH TIME ZONE,
   expires_at TIMESTAMP WITH TIME ZONE,
   max_clicks INTEGER,
   click_count INTEGER DEFAULT 0,

@@ -25,6 +25,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { QrCodeDisplay } from "@/components/qr-studio";
+import { LiquidHeart } from "@/components/ui/liquid-heart";
 import { Footer } from "@/components/footer";
 import { useToast } from "@/components/ui/toast";
 import {
@@ -333,6 +334,7 @@ function ShareViewerContent() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <LiquidHeart label="Like" />
               <Button
                 type="button"
                 variant="outline"
@@ -478,34 +480,44 @@ function ShareViewerContent() {
               </div>
 
               <div className="divide-y divide-border rounded-xl border border-border bg-card">
-                {files.map((file) => (
-                  <div
-                    key={file.id}
-                    className="flex items-center justify-between gap-3 px-4 py-3"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-foreground">
-                        {file.filename}
-                      </p>
-                      <p className="font-mono text-xs text-muted-foreground">
-                        {formatSize(file.size_bytes)}
-                      </p>
-                    </div>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      render={
-                        <a
-                          href={`/api/share/${encodeURIComponent(share.slug)}/files/${file.id}${tokenQuery}`}
-                          download
+                {files.map((file) => {
+                  const fileUrl = `/api/share/${encodeURIComponent(share.slug)}/files/${file.id}${tokenQuery}`;
+                  const isImage = file.mime_type?.startsWith("image/");
+                  const isAudio = file.mime_type?.startsWith("audio/");
+                  return (
+                    <div key={file.id} className="space-y-3 px-4 py-3">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium text-foreground">
+                            {file.filename}
+                          </p>
+                          <p className="font-mono text-xs text-muted-foreground">
+                            {formatSize(file.size_bytes)}
+                          </p>
+                        </div>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          render={<a href={fileUrl} download />}
+                        >
+                          <Download className="size-3.5" />
+                          Download
+                        </Button>
+                      </div>
+                      {isImage && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={fileUrl}
+                          alt={file.filename}
+                          className="max-h-72 rounded-lg border border-border object-contain"
                         />
-                      }
-                    >
-                      <Download className="size-3.5" />
-                      Download
-                    </Button>
-                  </div>
-                ))}
+                      )}
+                      {isAudio && (
+                        <audio controls src={fileUrl} className="w-full max-w-md" />
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </section>
           )}

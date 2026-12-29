@@ -42,6 +42,8 @@ function Button({
   variant = "default",
   size = "default",
   nativeButton,
+  loading = false,
+  children,
   ...props
 }) {
   const isNonNativeRender =
@@ -53,9 +55,21 @@ function Button({
     <ButtonPrimitive
       data-slot="button"
       nativeButton={nativeButton ?? (isNonNativeRender ? false : true)}
-      className={cn(buttonVariants({ variant, size, className }))}
+      disabled={props.disabled || loading}
+      className={cn(
+        buttonVariants({ variant, size, className }),
+        loading && "relative overflow-hidden"
+      )}
       {...props}
-    />
+    >
+      {loading && (
+        <span
+          aria-hidden="true"
+          className="animate-btn-progress pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-white/25"
+        />
+      )}
+      {children}
+    </ButtonPrimitive>
   );
 }
 

@@ -36,16 +36,31 @@ export async function GET(request) {
       [resolved.user.id]
     );
 
+    const { searchParams } = new URL(request.url);
+    const folderId = searchParams.get("folderId");
+    const params = [resolved.user.id];
+    const extraFilters = [];
+    if (folderId === "none") {
+      extraFilters.push("ps.folder_id IS NULL");
+    } else if (folderId) {
+      params.push(folderId);
+      extraFilters.push(`ps.folder_id = $${params.length}`);
+    }
+    const extraSql = extraFilters.length ? `AND ${extraFilters.join(" AND ")}` : "";
+
     const shares = await query(
-      `SELECT id, slug, type, title, content_mode, code_language,
-              is_read_only, (password_hash IS NOT NULL) AS is_password_protected,
-              burn_after_reading, is_encrypted,
-              total_size_bytes, file_count, view_count, expires_at, created_at
-       FROM public_shares
-       WHERE user_id = $1
-         AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)
-       ORDER BY created_at DESC`,
-      [resolved.user.id]
+      `SELECT ps.id, ps.folder_id, f.name AS folder_name,
+              ps.slug, ps.type, ps.title, ps.content_mode, ps.code_language,
+              ps.is_read_only, (ps.password_hash IS NOT NULL) AS is_password_protected,
+              ps.burn_after_reading, ps.is_encrypted,
+              ps.total_size_bytes, ps.file_count, ps.view_count, ps.expires_at, ps.created_at
+       FROM public_shares ps
+       LEFT JOIN folders f ON f.id = ps.folder_id
+       WHERE ps.user_id = $1
+         AND (ps.expires_at IS NULL OR ps.expires_at > CURRENT_TIMESTAMP)
+         ${extraSql}
+       ORDER BY ps.created_at DESC`,
+      params
     );
 
     const baseUrl = getBaseUrl(request);
@@ -100,6 +115,8 @@ export async function POST(request) {
     let isReadOnly = true;
     let password = "";
     let isEncrypted = false;
+    let maxViews = null;
+    let folderId = null;
     let uploadedFiles = [];
 
     if (contentType.includes("multipart/form-data")) {
@@ -114,6 +131,10 @@ export async function POST(request) {
       isReadOnly = formData.get("is_read_only") !== "false";
       password = String(formData.get("password") || "");
       isEncrypted = formData.get("is_encrypted") === "true";
+      const mv = Number(formData.get("max_views"));
+      maxViews = Number.isInteger(mv) && mv > 0 ? mv : null;
+      const rawFolderId = String(formData.get("folder_id") || "").trim();
+      folderId = rawFolderId || null;
       uploadedFiles = formData
         .getAll("files")
         .filter(
@@ -135,6 +156,21 @@ export async function POST(request) {
       isReadOnly = body?.is_read_only !== false;
       password = String(body?.password || "");
       isEncrypted = body?.is_encrypted === true;
+      const mv = Number(body?.max_views);
+      maxViews = Number.isInteger(mv) && mv > 0 ? mv : null;
+      folderId = body?.folder_id ? String(body.folder_id).trim() : null;
+    }
+
+    if (folderId && user) {
+      const folderRow = await queryOne(
+        `SELECT id FROM folders WHERE id = $1 AND user_id = $2`,
+        [folderId, user.id]
+      );
+      if (!folderRow) {
+        return NextResponse.json({ error: "Selected folder was not found." }, { status: 400 });
+      }
+    } else {
+      folderId = null;
     }
 
     if (!["plain", "markdown", "code"].includes(contentMode)) {
@@ -246,18 +282,19 @@ export async function POST(request) {
 
     const share = await queryOne(
       `INSERT INTO public_shares (
-         user_id, slug, type, title, text_content,
+         user_id, folder_id, slug, type, title, text_content,
          content_mode, code_language, is_read_only,
-         password_hash, burn_after_reading, is_encrypted,
+         password_hash, burn_after_reading, is_encrypted, max_views,
          total_size_bytes, file_count, expires_at
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
-       RETURNING id, slug, type, title, content_mode, code_language,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+       RETURNING id, folder_id, slug, type, title, content_mode, code_language,
                  is_read_only, (password_hash IS NOT NULL) AS is_password_protected,
-                 burn_after_reading, is_encrypted,
+                 burn_after_reading, is_encrypted, max_views,
                  total_size_bytes, file_count, view_count, expires_at, created_at`,
       [
         user ? user.id : null,
+        folderId,
         slug,
         shareType,
         title || null,
@@ -268,6 +305,7 @@ export async function POST(request) {
         passwordHash,
         burnAfterReading,
         isEncrypted,
+        burnAfterReading ? 1 : maxViews,
         totalBytes,
         uploadedFiles.length,
         expiresAt,
@@ -308,6 +346,50 @@ export async function POST(request) {
       { error: "Failed to create public share." },
       { status: 500 }
     );
+  }
+}
+
+export async function PATCH(request) {
+  if (!isDatabaseConfigured()) {
+    return NextResponse.json({ error: "Database is not configured." }, { status: 503 });
+  }
+  const resolved = await resolveRequestUser(request);
+  if (!resolved?.user) {
+    return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+  }
+
+  try {
+    await ensureShareTables();
+    const body = await request.json();
+    const id = body?.id;
+    if (!id) {
+      return NextResponse.json({ error: "Share id is required." }, { status: 400 });
+    }
+
+    const folderId = body?.folder_id ? String(body.folder_id) : null;
+    if (folderId) {
+      const folderRow = await queryOne(
+        `SELECT id FROM folders WHERE id = $1 AND user_id = $2`,
+        [folderId, resolved.user.id]
+      );
+      if (!folderRow) {
+        return NextResponse.json({ error: "Selected folder was not found." }, { status: 400 });
+      }
+    }
+
+    const updated = await queryOne(
+      `UPDATE public_shares
+       SET folder_id = $1
+       WHERE id = $2 AND user_id = $3
+       RETURNING id, folder_id`,
+      [folderId, id, resolved.user.id]
+    );
+    if (!updated) {
+      return NextResponse.json({ error: "Share not found." }, { status: 404 });
+    }
+    return NextResponse.json({ share: updated });
+  } catch {
+    return NextResponse.json({ error: "Could not update share folder." }, { status: 500 });
   }
 }
 

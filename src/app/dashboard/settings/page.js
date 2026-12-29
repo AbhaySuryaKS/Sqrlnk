@@ -5,11 +5,13 @@ import Link from "next/link";
 import { useTheme } from "next-themes";
 import {
   Check,
+  Copy,
   ExternalLink,
   Globe,
   Link2,
   Pencil,
   Plus,
+  RefreshCw,
   Trash2,
   X,
 } from "lucide-react";
@@ -255,11 +257,26 @@ export default function SettingsPage() {
 
   return (
     <div className="max-w-3xl space-y-8">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Settings</h1>
-        <p className="text-sm text-muted-foreground">
-          Manage your account profile, appearance, custom domains, and Bio Link page.
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Settings</h1>
+          <p className="text-sm text-muted-foreground">
+            Account profile, domains, and Bio Link.
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon-sm"
+          onClick={() => {
+            setLoading(true);
+            loadAll().finally(() => setLoading(false));
+          }}
+          title="Refresh"
+          aria-label="Refresh settings"
+        >
+          <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
+        </Button>
       </div>
 
       {loading ? (
@@ -297,9 +314,6 @@ export default function SettingsPage() {
       <section className="space-y-5 rounded-xl border border-border bg-card p-6 shadow-xs">
         <div>
           <h2 className="text-base font-semibold">Account</h2>
-          <p className="text-xs text-muted-foreground">
-            Your profile, @handle, and display name
-          </p>
         </div>
 
         <form onSubmit={saveAccountProfile} className="space-y-4">
@@ -379,9 +393,6 @@ export default function SettingsPage() {
       <section className="space-y-4 rounded-xl border border-border bg-card p-6 shadow-xs">
         <div>
           <h2 className="text-base font-semibold">Appearance</h2>
-          <p className="text-xs text-muted-foreground">
-            Choose light, dark, or match your system preference.
-          </p>
         </div>
         <div className="flex flex-wrap gap-2">
           {["light", "dark", "system"].map((mode) => (
@@ -403,9 +414,6 @@ export default function SettingsPage() {
       <section className="space-y-4 rounded-xl border border-border bg-card p-6 shadow-xs">
         <div>
           <h2 className="text-base font-semibold">Custom Branded Domains</h2>
-          <p className="text-xs text-muted-foreground">
-            Register a custom subdomain (e.g. go.yourbrand.com) and add its DNS TXT token.
-          </p>
         </div>
 
         <form onSubmit={addDomain} className="flex flex-col gap-2 sm:flex-row">
@@ -627,6 +635,38 @@ export default function SettingsPage() {
               })}
             </div>
           )}
+        </div>
+      </section>
+
+      {/* Browser Tools (Bookmarklet) */}
+      <section className="space-y-4 rounded-xl border border-border bg-card p-6 shadow-xs">
+        <div>
+          <h2 className="text-base font-semibold">Browser Bookmarklet</h2>
+        </div>
+
+        <div className="space-y-2 rounded-lg border border-border bg-muted/20 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-sm font-medium text-foreground">Zero-Install Bookmarklet</p>
+              <p className="text-xs text-muted-foreground">
+                Copy the code below and save it as a bookmark URL in your browser bar.
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={async () => {
+                const origin = typeof window !== "undefined" ? window.location.origin : "";
+                const code = `javascript:void(window.open('${origin}/?url='+encodeURIComponent(location.href),'_blank'))`;
+                await navigator.clipboard.writeText(code);
+                toast.success("Bookmarklet copied to clipboard.");
+              }}
+            >
+              <Copy className="size-3.5" />
+              Copy Bookmarklet
+            </Button>
+          </div>
         </div>
       </section>
         </>

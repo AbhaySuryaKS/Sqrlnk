@@ -176,7 +176,7 @@ function PreviewSlugContent() {
                   <Button
                     render={
                       <a
-                        href={`/${encodeURIComponent(data.slug)}`}
+                        href={`/${encodeURIComponent(data.slug)}?continue=1`}
                         rel="noopener noreferrer"
                       />
                     }

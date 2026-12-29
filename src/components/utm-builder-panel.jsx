@@ -1,20 +1,44 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Check, Copy, ArrowRight } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Bookmark, Check, Copy, X } from "lucide-react";
 import { buildUtmUrl } from "@/lib/validators";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useToast } from "@/components/ui/toast";
 
-export function UtmBuilderPanel({ onUseUrl, compact = false }) {
-  const [baseUrl, setBaseUrl] = useState("");
+export function UtmBuilderPanel({
+  onUseUrl,
+  compact = false,
+  initialUrl = "",
+  useLabel = "Shorten",
+}) {
+  const toast = useToast();
+  const [baseUrl, setBaseUrl] = useState(initialUrl);
   const [source, setSource] = useState("");
   const [medium, setMedium] = useState("");
   const [campaign, setCampaign] = useState("");
   const [term, setTerm] = useState("");
   const [content, setContent] = useState("");
   const [copied, setCopied] = useState(false);
+
+  const [presets, setPresets] = useState([]);
+  const [presetName, setPresetName] = useState("");
+  const [savingPreset, setSavingPreset] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/utm-presets")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (active && d?.presets) setPresets(d.presets);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const result = useMemo(() => {
     if (!baseUrl.trim()) return { url: "", error: null };
@@ -34,8 +58,88 @@ export function UtmBuilderPanel({ onUseUrl, compact = false }) {
     setTimeout(() => setCopied(false), 1800);
   };
 
+  const applyPreset = (p) => {
+    setSource(p.utm_source || "");
+    setMedium(p.utm_medium || "");
+    setCampaign(p.utm_campaign || "");
+    setTerm(p.utm_term || "");
+    setContent(p.utm_content || "");
+    toast.info(`Applied preset "${p.name}".`);
+  };
+
+  const savePreset = async () => {
+    if (!presetName.trim()) {
+      toast.error("Enter a preset name first.");
+      return;
+    }
+    setSavingPreset(true);
+    try {
+      const res = await fetch("/api/utm-presets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: presetName.trim(),
+          utm_source: source,
+          utm_medium: medium,
+          utm_campaign: campaign,
+          utm_term: term,
+          utm_content: content,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        toast.error(json.error || "Sign in to save UTM presets.");
+        return;
+      }
+      setPresets((prev) => [json.preset, ...prev]);
+      setPresetName("");
+      toast.success("UTM preset saved.");
+    } catch {
+      toast.error("Could not save preset.");
+    } finally {
+      setSavingPreset(false);
+    }
+  };
+
+  const deletePreset = async (id) => {
+    const res = await fetch(`/api/utm-presets?id=${id}`, { method: "DELETE" });
+    if (res.ok) {
+      setPresets((prev) => prev.filter((p) => p.id !== id));
+    }
+  };
+
   return (
     <div className={compact ? "space-y-4" : "space-y-5 rounded-2xl border border-border bg-card p-6 shadow-xs"}>
+      {presets.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-border pb-3">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mr-1">
+            Presets:
+          </span>
+          {presets.map((p) => (
+            <span
+              key={p.id}
+              className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2.5 py-1 text-xs"
+            >
+              <button
+                type="button"
+                onClick={() => applyPreset(p)}
+                className="cursor-pointer font-medium text-foreground hover:text-primary"
+              >
+                {p.name}
+              </button>
+              <button
+                type="button"
+                onClick={() => deletePreset(p.id)}
+                aria-label={`Remove preset ${p.name}`}
+                className="cursor-pointer text-muted-foreground hover:text-destructive"
+              >
+                <X className="size-3" />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+
       <div className="space-y-2">
         <Label htmlFor="utm-base">Website URL *</Label>
         <Input
@@ -98,6 +202,25 @@ export function UtmBuilderPanel({ onUseUrl, compact = false }) {
         </div>
       </div>
 
+      <div className="flex flex-col gap-2 border-t border-border pt-3 sm:flex-row sm:items-center">
+        <Input
+          placeholder="Save parameters as preset..."
+          value={presetName}
+          onChange={(e) => setPresetName(e.target.value)}
+          className="sm:max-w-xs"
+        />
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={savePreset}
+          loading={savingPreset}
+        >
+          <Bookmark className="size-3.5" />
+          Save Preset
+        </Button>
+      </div>
+
       <div className="space-y-2 border-t border-border pt-4">
         <Label>Generated Campaign URL</Label>
         <div className="flex flex-col gap-2 sm:flex-row">
@@ -127,8 +250,7 @@ export function UtmBuilderPanel({ onUseUrl, compact = false }) {
                 onClick={() => result.url && onUseUrl(result.url)}
                 disabled={!result.url}
               >
-                Shorten
-                <ArrowRight className="size-3.5" />
+                {useLabel}
               </Button>
             )}
           </div>

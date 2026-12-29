@@ -31,14 +31,16 @@ export default function RootLayout({ children }) {
       <body className="min-h-full bg-background font-sans text-foreground">
         <ThemeProvider>
           <ToastProvider>
-            <Suspense
-              fallback={
-                <header className="sticky top-0 z-40 h-16 w-full border-b border-border/70 bg-background/85 backdrop-blur-md" />
-              }
-            >
-              <Navbar />
-            </Suspense>
-            {children}
+            <div className="flex min-h-screen flex-col md:flex-row">
+              <Suspense
+                fallback={
+                  <header className="sticky top-0 z-40 h-16 w-full border-b border-border/70 bg-background/85 backdrop-blur-md md:hidden" />
+                }
+              >
+                <Navbar />
+              </Suspense>
+              <div className="min-w-0 flex-1">{children}</div>
+            </div>
           </ToastProvider>
         </ThemeProvider>
       </body>

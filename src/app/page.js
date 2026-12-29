@@ -15,6 +15,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { ShortenerWidget } from "@/components/shortener-widget";
 import { FeatureMatrix } from "@/components/feature-matrix";
+import { HeroSceneCanvas } from "@/components/hero-scene-canvas";
 import { Footer } from "@/components/footer";
 
 const HIGHLIGHTS = [
@@ -73,8 +74,9 @@ async function HomeContent() {
     <div className="flex min-h-[calc(100vh-4rem)] flex-col">
       <main className="flex-1">
         {/* Hero */}
-        <section className="relative overflow-hidden border-b border-border bg-grid-subtle">
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-background/10 via-background/70 to-background" />
+        <section className="relative overflow-hidden border-b border-border">
+          <HeroSceneCanvas />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-background/30 via-background/60 to-background" />
           <div className="relative mx-auto max-w-5xl px-4 py-16 sm:px-6 sm:py-24">
             <div className="mx-auto mb-10 max-w-3xl space-y-4 text-center">
               <h1 className="text-4xl font-bold text-foreground sm:text-5xl sm:leading-[1.12]">
@@ -116,20 +118,17 @@ async function HomeContent() {
             </h2>
           </div>
 
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-x-8 gap-y-10 md:grid-cols-2 lg:grid-cols-3">
             {HIGHLIGHTS.map((item) => {
               const Icon = item.icon;
               return (
-                <div
-                  key={item.title}
-                  className="space-y-3.5 rounded-2xl border border-border bg-card p-6 shadow-xs transition-colors hover:border-primary/35"
-                >
+                <div key={item.title} className="space-y-3">
                   <div
-                    className={`flex size-11 items-center justify-center rounded-xl ${item.tint}`}
+                    className={`flex size-10 items-center justify-center rounded-xl ${item.tint}`}
                   >
                     <Icon className="size-5" />
                   </div>
-                  <h3 className="text-base font-semibold tracking-tight text-foreground">
+                  <h3 className="text-base font-semibold text-foreground">
                     {item.title}
                   </h3>
                   <p className="text-sm leading-relaxed text-muted-foreground">

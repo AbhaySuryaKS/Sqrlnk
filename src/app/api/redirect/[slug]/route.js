@@ -141,7 +141,18 @@ export async function GET(request, { params }) {
       });
     }
 
-    // 3. Validate expiration date
+    // 3. Validate scheduled start & expiration dates
+    if (link.starts_at && new Date(link.starts_at) > new Date()) {
+      const fallback = await getOwnerFallback();
+      if (fallback) return NextResponse.redirect(fallback, 302);
+      return htmlStatusPage({
+        title: "Link Scheduled",
+        heading: "This link is not active yet",
+        message: `This short link is scheduled to activate on ${new Date(link.starts_at).toLocaleString()}.`,
+        status: 425,
+      });
+    }
+
     if (link.expires_at && new Date(link.expires_at) <= new Date()) {
       const fallback = await getOwnerFallback();
       if (fallback) return NextResponse.redirect(fallback, 302);
@@ -175,6 +186,13 @@ export async function GET(request, { params }) {
     if (link.is_password_protected) {
       const unlockUrl = new URL(`/unlock/${encodeURIComponent(slug)}`, getBaseUrl(request));
       return NextResponse.redirect(unlockUrl, 302);
+    }
+
+    // 5b. Handle Preview-First (Cloaked) Mode unless user confirmed on /preview/[slug]
+    const bypassPreview = new URL(request.url).searchParams.get("continue") === "1";
+    if (link.preview_first && !bypassPreview) {
+      const previewUrl = new URL(`/preview/${encodeURIComponent(slug)}`, getBaseUrl(request));
+      return NextResponse.redirect(previewUrl, 302);
     }
 
     const meta = parseClickMetadata(request);

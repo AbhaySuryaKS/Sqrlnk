@@ -3,11 +3,12 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, Download, ExternalLink, RefreshCw } from "lucide-react";
+import { ArrowLeft, Award, Copy, Download, ExternalLink, RefreshCw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { useToast } from "@/components/ui/toast";
 import {
   Table,
   TableBody,
@@ -48,6 +49,7 @@ export default function LinkAnalyticsDetailPage() {
 function LinkAnalyticsDetailContent() {
   const params = useParams();
   const id = String(params?.id || "");
+  const toast = useToast();
   const [range, setRange] = useState("30d");
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -108,6 +110,27 @@ function LinkAnalyticsDetailContent() {
     URL.revokeObjectURL(url);
   };
 
+  const exportCsv = () => {
+    if (!data?.recent?.length) return;
+    const headers = ["clicked_at", "referrer", "device_type", "os", "browser", "country"];
+    const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const rows = data.recent.map((row) =>
+      headers.map((h) => esc(row[h])).join(",")
+    );
+    const csv = [headers.join(","), ...rows].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `sqrlnk-${data.link?.slug || "link"}-events.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const MILESTONES = [10000, 5000, 1000, 500, 100, 50, 10];
+  const allTimeClicks = Number(data?.summary?.all_time_clicks) || 0;
+  const reachedMilestone = MILESTONES.find((m) => allTimeClicks >= m) || null;
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -133,6 +156,10 @@ function LinkAnalyticsDetailContent() {
               </button>
             ))}
           </div>
+          <Button variant="outline" size="sm" onClick={exportCsv} disabled={!data?.recent?.length}>
+            <Download className="size-3.5" />
+            CSV
+          </Button>
           <Button variant="outline" size="sm" onClick={exportJson} disabled={!data?.recent?.length}>
             <Download className="size-3.5" />
             JSON
@@ -216,6 +243,37 @@ function LinkAnalyticsDetailContent() {
               </p>
             </div>
           </div>
+
+          {reachedMilestone && (
+            <div className="flex flex-col justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 p-5 sm:flex-row sm:items-center">
+              <div className="flex items-center gap-3">
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+                  <Award className="size-5" />
+                </div>
+                <div>
+                  <p className="text-sm font-bold text-foreground">
+                    Milestone reached: {formatNumber(reachedMilestone)}+ clicks
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    /{data.link.slug} has crossed {formatNumber(reachedMilestone)} total clicks ({formatNumber(allTimeClicks)} all-time).
+                  </p>
+                </div>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={async () => {
+                  const text = `Our link ${data.link.short_url} just passed ${formatNumber(reachedMilestone)} clicks on Sqrlnk!`;
+                  await navigator.clipboard.writeText(text);
+                  toast.success("Milestone text copied to clipboard.");
+                }}
+              >
+                <Copy className="size-3.5" />
+                Copy share text
+              </Button>
+            </div>
+          )}
 
           <div className="rounded-xl border border-border bg-card p-5 shadow-xs">
             <h2 className="mb-4 text-xs font-semibold uppercase tracking-widest">

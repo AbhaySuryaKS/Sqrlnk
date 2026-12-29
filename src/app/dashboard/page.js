@@ -11,6 +11,7 @@ import {
   Copy,
   Download,
   ExternalLink,
+  FileArchive,
   Link2,
   Lock,
   Pause,
@@ -18,6 +19,7 @@ import {
   Play,
   Plus,
   QrCode,
+  RefreshCw,
   Search,
   Trash2,
   Upload,
@@ -69,6 +71,9 @@ export default function DashboardPage() {
   const [bulkStatus, setBulkStatus] = useState(null);
   const [bulkLoading, setBulkLoading] = useState(false);
   const [healthLoadingId, setHealthLoadingId] = useState(null);
+  const [bulkHealthLoading, setBulkHealthLoading] = useState(false);
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [qrZipLoading, setQrZipLoading] = useState(false);
 
   const loadData = useCallback(async () => {
     try {
@@ -210,6 +215,80 @@ export default function DashboardPage() {
     });
   };
 
+  const toggleSelectAll = () => {
+    if (selectedIds.length === displayedLinks.length) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(displayedLinks.map((l) => l.id));
+    }
+  };
+
+  const toggleSelectOne = (id) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  const downloadQrZip = async () => {
+    if (selectedIds.length === 0) return;
+    setQrZipLoading(true);
+    try {
+      const res = await fetch("/api/links/qr-zip", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: selectedIds }),
+      });
+      if (!res.ok) {
+        const j = await res.json().catch(() => ({}));
+        toast.error(j.error || "Could not export QR ZIP.");
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "sqrlnk-qrs.zip";
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success(`Exported ${selectedIds.length} QR codes.`);
+    } catch {
+      toast.error("Failed to download QR ZIP.");
+    } finally {
+      setQrZipLoading(false);
+    }
+  };
+
+  const runBulkHealthCheck = async () => {
+    setBulkHealthLoading(true);
+    try {
+      const res = await fetch("/api/links/health-bulk", { method: "POST" });
+      const json = await res.json();
+      if (!res.ok) {
+        toast.error(json.error || "Bulk health check failed.");
+        return;
+      }
+      toast.success(
+        `Checked ${json.checked} link${json.checked === 1 ? "" : "s"}${
+          json.broken > 0 ? ` (${json.broken} broken)` : " — all healthy"
+        }.`
+      );
+      loadData();
+    } catch {
+      toast.error("Network error during health check.");
+    } finally {
+      setBulkHealthLoading(false);
+    }
+  };
+
+  const displayedLinks =
+    statusFilter === "broken"
+      ? links.filter(
+          (l) =>
+            l.last_health_status != null &&
+            (l.last_health_status === 0 || l.last_health_status >= 400)
+        )
+      : links;
+
   const getStatusBadge = (link) => {
     const expired = link.expires_at && new Date(link.expires_at) <= new Date();
     const limited =
@@ -226,11 +305,31 @@ export default function DashboardPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Links</h1>
           <p className="text-sm text-muted-foreground">
-            Manage short URLs, routing rules, access controls, and real click totals.
+            Short URLs, routing rules, and click totals.
           </p>
         </div>
 
         <div className="flex flex-wrap gap-2">
+          {selectedIds.length > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={downloadQrZip}
+              loading={qrZipLoading}
+            >
+              <FileArchive className="size-3.5" />
+              QRs ({selectedIds.length})
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={runBulkHealthCheck}
+            loading={bulkHealthLoading}
+          >
+            <Activity className="size-3.5" />
+            Check Health
+          </Button>
           <Button variant="outline" size="sm" onClick={() => setBulkOpen(true)}>
             <Upload className="size-3.5" />
             Bulk CSV
@@ -242,6 +341,19 @@ export default function DashboardPage() {
           >
             <Download className="size-3.5" />
             Export
+          </Button>
+          <Button
+            variant="outline"
+            size="icon-sm"
+            className="elastic-pull"
+            onClick={() => {
+              setLoading(true);
+              loadData();
+            }}
+            title="Refresh"
+            aria-label="Refresh links"
+          >
+            <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
           </Button>
           <Button
             size="sm"
@@ -329,8 +441,8 @@ export default function DashboardPage() {
       </div>
 
       {/* Filter Bar */}
-      <div className="grid gap-3 sm:grid-cols-3">
-        <div className="relative sm:col-span-1">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="relative w-full transition-all duration-300 ease-out sm:w-56 sm:focus-within:w-80">
           <Search className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground" />
           <Input
             placeholder="Search slug, title, URL..."
@@ -339,33 +451,36 @@ export default function DashboardPage() {
             className="pl-9"
           />
         </div>
-        <NativeSelect
-          value={folderFilter}
-          onChange={(e) => setFolderFilter(e.target.value)}
-          aria-label="Filter by folder"
-        >
-          <option value="">All folders</option>
-          <option value="none">Unfiled</option>
-          {folders.map((f) => (
-            <option key={f.id} value={f.id}>
-              {f.name} ({f.link_count})
-            </option>
-          ))}
-        </NativeSelect>
-        <NativeSelect
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          aria-label="Filter by status"
-        >
-          <option value="all">All statuses</option>
-          <option value="active">Active</option>
-          <option value="paused">Paused</option>
-          <option value="expired">Expired</option>
-        </NativeSelect>
+        <div className="grid flex-1 gap-3 sm:grid-cols-2">
+          <NativeSelect
+            value={folderFilter}
+            onChange={(e) => setFolderFilter(e.target.value)}
+            aria-label="Filter by folder"
+          >
+            <option value="">All folders</option>
+            <option value="none">Unfiled</option>
+            {folders.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.name} ({f.link_count})
+              </option>
+            ))}
+          </NativeSelect>
+          <NativeSelect
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            aria-label="Filter by status"
+          >
+            <option value="all">All statuses</option>
+            <option value="active">Active</option>
+            <option value="paused">Paused</option>
+            <option value="expired">Expired</option>
+            <option value="broken">Broken (4xx/5xx)</option>
+          </NativeSelect>
+        </div>
       </div>
 
       {/* Links Table */}
-      <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+      <div className="animate-skeleton-handoff overflow-hidden rounded-xl border border-border bg-card shadow-xs">
         {loading ? (
           <div className="space-y-3 p-6">
             <Skeleton className="h-10 w-full" />
@@ -395,6 +510,18 @@ export default function DashboardPage() {
           <Table>
             <TableHeader>
               <TableRow className="bg-muted/40">
+                <TableHead className="w-10">
+                  <input
+                    type="checkbox"
+                    checked={
+                      displayedLinks.length > 0 &&
+                      selectedIds.length === displayedLinks.length
+                    }
+                    onChange={toggleSelectAll}
+                    aria-label="Select all links"
+                    className="cursor-pointer"
+                  />
+                </TableHead>
                 <TableHead>Short Link</TableHead>
                 <TableHead>Folder</TableHead>
                 <TableHead>Status</TableHead>
@@ -405,8 +532,17 @@ export default function DashboardPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {links.map((link) => (
+              {displayedLinks.map((link) => (
                 <TableRow key={link.id}>
+                  <TableCell>
+                    <input
+                      type="checkbox"
+                      checked={selectedIds.includes(link.id)}
+                      onChange={() => toggleSelectOne(link.id)}
+                      aria-label={`Select /${link.slug}`}
+                      className="cursor-pointer"
+                    />
+                  </TableCell>
                   <TableCell className="max-w-[280px]">
                     <div className="flex items-center gap-1.5">
                       <Link

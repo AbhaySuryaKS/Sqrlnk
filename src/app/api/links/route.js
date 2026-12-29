@@ -7,7 +7,11 @@ import {
   hashPassword,
 } from "@/lib/crypto";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { getCachedUserLinks, revalidateLinkTags } from "@/lib/cached-data";
+import {
+  ensureLinksPreviewColumn,
+  getCachedUserLinks,
+  revalidateLinkTags,
+} from "@/lib/cached-data";
 import {
   createLinkSchema,
   formatShortUrl,
@@ -107,6 +111,35 @@ export async function POST(request) {
 
     const input = parsed.data;
 
+    await ensureLinksPreviewColumn();
+
+    // Duplicate link detection for signed-in users (unless force=true)
+    if (user && !input.force) {
+      const existingDup = await queryOne(
+        `SELECT id, slug, destination_url, title
+         FROM links
+         WHERE user_id = $1 AND destination_url = $2
+         ORDER BY created_at DESC
+         LIMIT 1`,
+        [user.id, input.destination_url]
+      );
+      if (existingDup) {
+        const baseUrl = getBaseUrl(request);
+        return NextResponse.json(
+          {
+            duplicate: true,
+            error: "You already shortened this URL.",
+            existingLink: {
+              ...existingDup,
+              short_url: formatShortUrl(existingDup.slug, baseUrl),
+            },
+            rateLimit,
+          },
+          { status: 409 }
+        );
+      }
+    }
+
     // Determine slug
     let slug = "";
     if (input.slug) {
@@ -177,6 +210,15 @@ export async function POST(request) {
       }
     }
 
+    let startsAt = null;
+    if (user && input.starts_at) {
+      const sd = new Date(input.starts_at);
+      if (Number.isNaN(sd.getTime())) {
+        return NextResponse.json({ error: "Invalid start date.", rateLimit }, { status: 400 });
+      }
+      startsAt = sd.toISOString();
+    }
+
     let expiresAt = null;
     if (user && input.expires_at) {
       const d = new Date(input.expires_at);
@@ -194,20 +236,20 @@ export async function POST(request) {
     const inserted = await queryOne(
       `INSERT INTO links (
          user_id, folder_id, slug, destination_url, title,
-         password_hash, expires_at, max_clicks,
+         password_hash, starts_at, expires_at, max_clicks,
          ios_url, android_url, og_title, og_description, og_image,
          qr_fg_color, qr_bg_color, qr_logo_url,
-         ab_test_url, ab_split_percent
+         ab_test_url, ab_split_percent, preview_first
        ) VALUES (
          $1, $2, $3, $4, $5,
-         $6, $7, $8,
-         $9, $10, $11, $12, $13,
-         $14, $15, $16,
-         $17, $18
+         $6, $7, $8, $9,
+         $10, $11, $12, $13, $14,
+         $15, $16, $17,
+         $18, $19, $20
        )
-       RETURNING id, user_id, folder_id, slug, destination_url, title, is_active,
+       RETURNING id, user_id, folder_id, slug, destination_url, title, is_active, preview_first,
                  (password_hash IS NOT NULL) AS is_password_protected,
-                 expires_at, max_clicks, click_count,
+                 starts_at, expires_at, max_clicks, click_count,
                  ios_url, android_url, og_title, og_description, og_image,
                  qr_fg_color, qr_bg_color, qr_logo_url,
                  ab_test_url, ab_split_percent, created_at, updated_at`,
@@ -218,6 +260,7 @@ export async function POST(request) {
         input.destination_url,
         user ? input.title || null : null,
         passwordHash,
+        startsAt,
         expiresAt,
         user ? input.max_clicks || null : null,
         user ? input.ios_url || null : null,
@@ -230,6 +273,7 @@ export async function POST(request) {
         user ? input.qr_logo_url || null : null,
         user ? input.ab_test_url || null : null,
         user && input.ab_test_url ? input.ab_split_percent || 50 : 50,
+        user ? Boolean(input.preview_first) : false,
       ]
     );
 

@@ -1,13 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   FileText,
   Flame,
   FolderArchive,
   Lock,
+  Mic,
   ShieldCheck,
+  Square,
   Trash2,
   Upload,
 } from "lucide-react";
@@ -19,6 +21,7 @@ import { NativeSelect } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Footer } from "@/components/footer";
+import { ShareHistoryList } from "@/components/share-history-list";
 import { useToast } from "@/components/ui/toast";
 import { encryptTextZeroKnowledge } from "@/lib/share-crypto";
 
@@ -47,31 +50,120 @@ export default function PublicSharePage() {
   const [isReadOnly, setIsReadOnly] = useState(true);
   const [password, setPassword] = useState("");
   const [isEncrypted, setIsEncrypted] = useState(false);
+  const [maxViews, setMaxViews] = useState("");
+  const [folders, setFolders] = useState([]);
+  const [folderId, setFolderId] = useState("");
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [draggingOver, setDraggingOver] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/me")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (active && data?.user) {
+          setIsAuthenticated(true);
+        }
+      })
+      .catch(() => {});
+
+    fetch("/api/folders")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (active && data?.folders) setFolders(data.folders);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Voice memo recording state
+  const [recording, setRecording] = useState(false);
+  const mediaRecorderRef = useRef(null);
+  const audioChunksRef = useRef([]);
 
   const totalBytes = files.reduce((sum, f) => sum + (f.size || 0), 0);
   const charsRemaining = MAX_TEXT_CHARS - text.length;
 
-  const handleFilePick = (e) => {
-    const picked = Array.from(e.target.files || []);
+  const addPickedFiles = (picked) => {
     if (!picked.length) return;
 
     const combined = [...files, ...picked];
     if (combined.length > MAX_FILES) {
       toast.error(`You can attach up to ${MAX_FILES} files per share.`);
-      e.target.value = "";
       return;
     }
 
     const nextSize = combined.reduce((sum, f) => sum + (f.size || 0), 0);
     if (nextSize > MAX_TOTAL_BYTES) {
       toast.error("Total file size cannot exceed 15 MB.");
-      e.target.value = "";
       return;
     }
 
     setFiles(combined);
+  };
+
+  const handleFilePick = (e) => {
+    addPickedFiles(Array.from(e.target.files || []));
     e.target.value = "";
+  };
+
+  const handleFileDrop = (e) => {
+    e.preventDefault();
+    setDraggingOver(false);
+    addPickedFiles(Array.from(e.dataTransfer?.files || []));
+  };
+
+  useEffect(() => {
+    const onPaste = (e) => {
+      const items = Array.from(e.clipboardData?.items || []);
+      const pastedImages = items
+        .filter((item) => item.kind === "file" && item.type.startsWith("image/"))
+        .map((item) => item.getAsFile())
+        .filter(Boolean);
+      if (pastedImages.length > 0) {
+        addPickedFiles(pastedImages);
+        toast.info(`Attached ${pastedImages.length} pasted image${pastedImages.length === 1 ? "" : "s"}.`);
+      }
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  });
+
+  const toggleVoiceRecording = async () => {
+    if (recording) {
+      mediaRecorderRef.current?.stop();
+      setRecording(false);
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      toast.error("Microphone recording is not supported in this browser.");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      audioChunksRef.current = [];
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) audioChunksRef.current.push(e.data);
+      };
+      recorder.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(audioChunksRef.current, { type: "audio/webm" });
+        const file = new File([blob], `voice-memo-${Date.now()}.webm`, {
+          type: "audio/webm",
+        });
+        addPickedFiles([file]);
+        toast.success("Voice memo attached.");
+      };
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setRecording(true);
+    } catch {
+      toast.error("Microphone access denied.");
+    }
   };
 
   const removeFile = (idx) => {
@@ -113,6 +205,12 @@ export default function PublicSharePage() {
       if (password.trim()) {
         formData.append("password", password.trim());
       }
+      if (maxViews && expiryUnit !== "burn") {
+        formData.append("max_views", String(maxViews));
+      }
+      if (folderId) {
+        formData.append("folder_id", folderId);
+      }
       formData.append("is_encrypted", String(Boolean(encryptionKey)));
 
       for (const file of files) {
@@ -142,15 +240,13 @@ export default function PublicSharePage() {
   return (
     <div className="flex min-h-[calc(100vh-4rem)] flex-col">
       <main className="w-full flex-1 px-4 py-8 sm:px-8 lg:px-12">
-        <div className="mb-6 flex flex-col justify-between gap-2 border-b border-border pb-5 sm:flex-row sm:items-end">
-          <div>
-            <h1 className="text-2xl font-bold sm:text-3xl">
-              Public Text &amp; File Share
-            </h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Share up to 50,000 characters or up to 5 files (15 MB) with optional password, burn-after-reading, and zero-knowledge encryption.
-            </p>
-          </div>
+        <div className="mb-6 border-b border-border pb-4">
+          <h1 className="text-2xl font-bold sm:text-3xl">
+            Public Text &amp; File Share
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Share texts and files via URL over the internet.
+          </p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-6">
@@ -231,6 +327,24 @@ export default function PublicSharePage() {
             </div>
           </div>
 
+          {folders.length > 0 && (
+            <div className="max-w-xs space-y-1.5">
+              <Label htmlFor="share-folder">Folder (optional)</Label>
+              <NativeSelect
+                id="share-folder"
+                value={folderId}
+                onChange={(e) => setFolderId(e.target.value)}
+              >
+                <option value="">No folder</option>
+                {folders.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.name}
+                  </option>
+                ))}
+              </NativeSelect>
+            </div>
+          )}
+
           <Tabs defaultValue="text" className="w-full">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <TabsList>
@@ -268,7 +382,37 @@ export default function PublicSharePage() {
             </TabsContent>
 
             <TabsContent value="files" className="space-y-4 pt-3">
-              <label className="flex h-44 cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card p-6 text-center transition-colors hover:bg-muted/40">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs text-muted-foreground">
+                  Tip: Press Ctrl+V anywhere to attach a screenshot from your clipboard.
+                </span>
+                <Button
+                  type="button"
+                  variant={recording ? "destructive" : "outline"}
+                  size="sm"
+                  onClick={toggleVoiceRecording}
+                >
+                  {recording ? <Square className="size-3.5" /> : <Mic className="size-3.5" />}
+                  {recording ? "Stop Recording" : "Record Voice Memo"}
+                </Button>
+              </div>
+              <label
+                onDragEnter={(e) => {
+                  e.preventDefault();
+                  setDraggingOver(true);
+                }}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDraggingOver(true);
+                }}
+                onDragLeave={() => setDraggingOver(false)}
+                onDrop={handleFileDrop}
+                className={`flex h-44 cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed p-6 text-center transition-all duration-200 ${
+                  draggingOver
+                    ? "-rotate-1 scale-[1.01] border-primary bg-primary/5 shadow-sm"
+                    : "border-border bg-card hover:bg-muted/40"
+                }`}
+              >
                 <Upload className="mb-2 size-5 text-muted-foreground" />
                 <p className="text-sm font-medium text-foreground">
                   Choose files to share
@@ -363,6 +507,25 @@ export default function PublicSharePage() {
                 onChange={(e) => setPassword(e.target.value)}
               />
             </div>
+
+            <div className="space-y-1">
+              <Label htmlFor="share-max-views" className="text-xs">
+                View Limit (optional)
+              </Label>
+              <NativeSelect
+                id="share-max-views"
+                value={expiryUnit === "burn" ? "1" : maxViews}
+                onChange={(e) => setMaxViews(e.target.value)}
+                disabled={expiryUnit === "burn"}
+              >
+                <option value="">Unlimited views</option>
+                <option value="1">1 view (Burn)</option>
+                <option value="3">3 views</option>
+                <option value="5">5 views</option>
+                <option value="10">10 views</option>
+                <option value="25">25 views</option>
+              </NativeSelect>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
@@ -373,13 +536,18 @@ export default function PublicSharePage() {
                   Self-destructs after first view
                 </span>
               )}
-              {expiryUnit !== "burn" && <span>Include text, files, or both in one link.</span>}
             </div>
-            <Button type="submit" disabled={submitting}>
+            <Button type="submit" loading={submitting}>
               {submitting ? "Creating share..." : "Create public share"}
             </Button>
           </div>
         </form>
+
+        {isAuthenticated && (
+          <section className="mt-12 border-t border-border pt-8">
+            <ShareHistoryList title="Your Share History" showCreateButton={false} />
+          </section>
+        )}
       </main>
       <Footer />
     </div>

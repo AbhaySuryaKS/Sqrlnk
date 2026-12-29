@@ -20,6 +20,8 @@ export const RESERVED_SLUGS_FALLBACK = new Set([
   "qr",
   "preview",
   "share",
+  "room",
+  "bundle",
   "analytics",
   "utm-builder",
   "smart-routing",
@@ -219,6 +221,7 @@ export const createLinkSchema = z.object({
     .transform((val) => (val === "" || val == null ? null : val.toLowerCase())),
   title: z.string().trim().max(255).optional().nullable(),
   folder_id: z.string().uuid().optional().nullable().or(z.literal("")),
+  starts_at: z.string().optional().nullable().or(z.literal("")),
   expires_at: z.string().optional().nullable().or(z.literal("")),
   max_clicks: z
     .union([z.number().int().positive(), z.string(), z.null()])
@@ -262,6 +265,8 @@ export const createLinkSchema = z.object({
     ),
   ab_test_url: optionalUrlSchema,
   ab_split_percent: z.coerce.number().int().min(1).max(99).optional().nullable(),
+  preview_first: z.boolean().optional(),
+  force: z.boolean().optional(),
 });
 
 export const updateLinkSchema = createLinkSchema.partial().extend({

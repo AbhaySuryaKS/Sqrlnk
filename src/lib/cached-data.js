@@ -2,15 +2,29 @@ import { cacheLife, cacheTag, revalidateTag } from "next/cache";
 import { query, queryOne } from "@/db";
 import { getRangeStartDate } from "@/lib/analytics";
 
+let linksPreviewColumnEnsured = false;
+
+export async function ensureLinksPreviewColumn() {
+  if (linksPreviewColumnEnsured) return;
+  await query(`
+    ALTER TABLE links
+    ADD COLUMN IF NOT EXISTS preview_first BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS starts_at TIMESTAMPTZ
+  `);
+  linksPreviewColumnEnsured = true;
+}
+
 export async function getCachedLinkBySlug(slug) {
   "use cache";
   cacheLife("minutes");
   cacheTag("links", `link:${slug}`);
 
+  await ensureLinksPreviewColumn();
+
   return queryOne(
-    `SELECT id, user_id, slug, destination_url, title, is_active,
+    `SELECT id, user_id, slug, destination_url, title, is_active, preview_first,
             (password_hash IS NOT NULL) AS is_password_protected,
-            expires_at, max_clicks, click_count,
+            starts_at, expires_at, max_clicks, click_count,
             ios_url, android_url, ab_test_url, ab_split_percent, geo_targets,
             og_title, og_description, og_image,
             qr_fg_color, qr_bg_color, created_at
@@ -24,6 +38,8 @@ export async function getCachedUserLinks(userId, { search = "", folderId = "", s
   "use cache";
   cacheLife("minutes");
   cacheTag(`user-links:${userId}`);
+
+  await ensureLinksPreviewColumn();
 
   const params = [userId];
   const conditions = ["l.user_id = $1"];
@@ -55,8 +71,8 @@ export async function getCachedUserLinks(userId, { search = "", folderId = "", s
 
   return query(
     `SELECT l.id, l.user_id, l.folder_id, l.slug, l.destination_url, l.title,
-            l.is_active, (l.password_hash IS NOT NULL) AS is_password_protected,
-            l.expires_at, l.max_clicks, l.click_count,
+            l.is_active, l.preview_first, (l.password_hash IS NOT NULL) AS is_password_protected,
+            l.starts_at, l.expires_at, l.max_clicks, l.click_count,
             l.ios_url, l.android_url, l.og_title, l.og_description, l.og_image,
             l.qr_fg_color, l.qr_bg_color, l.qr_logo_url,
             l.ab_test_url, l.ab_split_percent,
@@ -216,8 +232,14 @@ export async function getCachedUserFolders(userId) {
   cacheLife("minutes");
   cacheTag(`user-folders:${userId}`);
 
+  await query(`
+    ALTER TABLE folders
+    ADD COLUMN IF NOT EXISTS is_public BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS bundle_slug VARCHAR(64) UNIQUE
+  `);
+
   return query(
-    `SELECT f.id, f.name, f.color, f.created_at,
+    `SELECT f.id, f.name, f.color, f.is_public, f.bundle_slug, f.created_at,
             COUNT(l.id)::int AS link_count,
             COALESCE(SUM(l.click_count), 0)::int AS total_clicks
      FROM folders f
@@ -234,11 +256,19 @@ export async function getCachedUserQrs(userId) {
   cacheLife("minutes");
   cacheTag(`user-qrs:${userId}`);
 
+  await query(`
+    ALTER TABLE saved_qrs
+    ADD COLUMN IF NOT EXISTS folder_id UUID REFERENCES folders(id) ON DELETE SET NULL
+  `);
+
   return query(
-    `SELECT id, title, target_url, fg_color, bg_color, ecc, size, frame_text, logo_url, created_at, updated_at
-     FROM saved_qrs
-     WHERE user_id = $1
-     ORDER BY created_at DESC`,
+    `SELECT sq.id, sq.folder_id, f.name AS folder_name,
+            sq.title, sq.target_url, sq.fg_color, sq.bg_color, sq.ecc, sq.size,
+            sq.frame_text, sq.logo_url, sq.created_at, sq.updated_at
+     FROM saved_qrs sq
+     LEFT JOIN folders f ON f.id = sq.folder_id
+     WHERE sq.user_id = $1
+     ORDER BY sq.created_at DESC`,
     [userId]
   );
 }

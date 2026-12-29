@@ -5,6 +5,7 @@ import { ExternalLink } from "lucide-react";
 import { isDatabaseConfigured } from "@/db";
 import { getCachedBioByHandle } from "@/lib/cached-data";
 import { BrandLogo } from "@/components/brand-logo";
+import { LiquidHeart } from "@/components/ui/liquid-heart";
 
 async function BioContent({ handlePromise }) {
   const { handle } = await handlePromise;
@@ -77,7 +78,8 @@ async function BioContent({ handlePromise }) {
         )}
       </div>
 
-      <div className="flex justify-center pt-6">
+      <div className="flex flex-col items-center gap-4 pt-6">
+        <LiquidHeart label="Appreciate" />
         <Link
           href="/"
           className="inline-flex items-center gap-2 text-xs text-muted-foreground hover:text-foreground"
